@@ -778,9 +778,8 @@ function restoreState(payload){
 nodes=(payload.nodes||[]).map(normalizeNode);
 edges=(payload.edges||[]).map(normalizeEdge);
 ensureOutlineOrders(nodes,edges);
-meta={title:(payload.meta&&payload.meta.title)||'案件マインドマップ',layoutMode:(payload.meta&&payload.meta.layoutMode)||'radial',hideDone:(payload.meta&&'hideDone' in payload.meta)?!!payload.meta.hideDone:true,showCreatedAt:(payload.meta&&'showCreatedAt' in payload.meta)?!!payload.meta.showCreatedAt:true,focusMode:!!(payload.meta&&payload.meta.focusMode),focusNodeId:(payload.meta&&payload.meta.focusNodeId)||null,presentationMode:!!(payload.meta&&payload.meta.presentationMode),coloringMode:(payload.meta&&payload.meta.coloringMode)||'manual'};
+meta={title:(payload.meta&&payload.meta.title)||'',layoutMode:(payload.meta&&payload.meta.layoutMode)||'radial',hideDone:(payload.meta&&'hideDone' in payload.meta)?!!payload.meta.hideDone:true,showCreatedAt:(payload.meta&&'showCreatedAt' in payload.meta)?!!payload.meta.showCreatedAt:true,focusMode:!!(payload.meta&&payload.meta.focusMode),focusNodeId:(payload.meta&&payload.meta.focusNodeId)||null,presentationMode:!!(payload.meta&&payload.meta.presentationMode),coloringMode:(payload.meta&&payload.meta.coloringMode)||'manual'};
 document.getElementById('map-title').value=meta.title;
-syncMapTitleAndPrimaryNode();
 document.getElementById('layout-mode').value=meta.layoutMode;
 updateCreatedAtUi();
 updatePresentationUi();
@@ -862,6 +861,7 @@ try{
 const ae=document.activeElement;
 if(ae && ae.id==='map-title' && typeof ae.blur==='function') ae.blur();
 }catch(_){ }
+if(readyToType()) return;
 try{ cw?.focus({preventScroll:true}); }
 catch(_){ try{ cw?.focus(); }catch(__){} }
 }
@@ -886,12 +886,18 @@ if(selected) return selected;
 if(shortcutReadyNodeId && Date.now()<=shortcutReadyUntil && nb(shortcutReadyNodeId)) return shortcutReadyNodeId;
 return null;
 }
+// 選んだだけの箱で待っている入力欄は、文字入力中とは扱わない
+let inlineReady=false;
+function focusedField(){
+const el=document.activeElement;
+return el?.id==='inline-editor' && !inlineEdit ? cw : el;
+}
 function canvasShortcutBlocked(){
 if(helpBackdrop?.classList.contains('open')) return true;
 if(historyBackdrop?.classList.contains('open')) return true;
 if(outlineBackdrop?.classList.contains('open')) return true;
 if(ep.style.display==='block' || eep.style.display==='block') return true;
-const activeEl=document.activeElement;
+const activeEl=focusedField();
 const tag=(activeEl?.tagName||'').toUpperCase();
 const activeId=activeEl?.id||'';
 return (tag==='INPUT' || tag==='TEXTAREA' || tag==='SELECT') && activeId!=='map-title';
@@ -926,6 +932,13 @@ armCanvasShortcutNode(child.id);
 openEp(child.id);
 }
 return child;
+}
+function selectAllNodes(){
+selectedNodeIds=new Set(getVisibleNodes().map(n=>n.id));
+activeNodeId=[...selectedNodeIds].pop()||null;
+selectedEdgeId=null;
+draw();
+showToast(selectedNodeIds.size?`${selectedNodeIds.size}件のノードを選択しました`:'選べるノードがありません','ok');
 }
 function setSingleSelection(id){
 selectedNodeIds.clear();
@@ -2674,7 +2687,40 @@ function markFreshNode(id){
 freshNodeId=id;
 queueMicrotask(()=>{ freshNodeId=null; });
 }
-function openInlineEditor(id){
+// 箱を1つ選ぶと、見えない入力欄をその箱に重ねて待つ。日本語も1文字目から入る
+function typingTargetId(){
+if(inlineEdit || selectedNodeIds.size!==1 || selectedEdgeId || mode!=='select') return null;
+if(ep.style.display==='block' || eep.style.display==='block') return null;
+const id=[...selectedNodeIds][0];
+return nb(id) ? id : null;
+}
+let lastPointerType='mouse';
+function readyToType(){
+if(!inlineReady || lastPointerType==='touch' || appEl.classList.contains('mobile-mode') || matchMedia('(hover: none)').matches) return false;
+if(!typingTargetId()) return false;
+if(document.activeElement===inlineEl) return true;
+inlineEl.value='';
+inlineEl.style.display='block';
+inlineEl.style.opacity='0';
+inlineEl.style.pointerEvents='none';
+placeInlineEditor();
+inlineEl.focus({preventScroll:true});
+return true;
+}
+window.addEventListener('pointerdown',e=>{ lastPointerType=e.pointerType; },true);
+window.addEventListener('pointerup',()=>setTimeout(()=>{
+const el=document.activeElement;
+if(!el || el===document.body || el===cw || (el.tagName==='BUTTON' && el.closest('#tb,#quickbar'))) readyToType();
+}),true);
+function startTyping(){
+const id=typingTargetId();
+if(!id){ inlineEl.value=''; return false; }
+openInlineEditor(id,{typed:true});
+return true;
+}
+inlineEl.addEventListener('compositionstart',()=>{ if(!inlineEdit) startTyping(); });
+inlineReady=true;
+function openInlineEditor(id,{typed=false}={}){
 if(inlineEdit) commitInlineEditor();
 const n=nb(id);
 if(!n) return;
@@ -2689,9 +2735,12 @@ inlineEl.style.width=(meta?.presentationMode?480:CARD_TEXT_MAX)+2+'px';
 inlineEl.style.font=`${l.weight} ${l.fontSize}px/${l.row}px ${CARD_FONT}`;
 inlineEl.style.color=resolvePaint(n).ink;
 inlineEl.style.display='block';
-inlineEl.value=inlineEdit.fresh && n.label==='新規案件' ? '' : n.label;
+inlineEl.style.opacity='';
+inlineEl.style.pointerEvents='';
+if(!typed) inlineEl.value=inlineEdit.fresh && n.label==='新規案件' ? '' : n.label;
 sizeInlineEditor();
 revealInlineEditor();
+if(typed) return;
 inlineEl.focus({preventScroll:true});
 inlineEl.select();
 }
@@ -2703,13 +2752,14 @@ inlineEl.style.height=inlineEdit.rows*row+'px';
 draw();
 }
 function placeInlineEditor(){
-const n=inlineEdit && nb(inlineEdit.id);
+const n=nb(inlineEdit?.id || (document.activeElement===inlineEl || inlineEl.style.display==='block' ? typingTargetId() : null));
 if(!n) return;
 const p=toW(n.x-n.w/2+NODE_INNER_PAD_X,n.y-n.h/2+NODE_INNER_PAD_X);
 inlineEl.style.transform=`translate(${p.x}px,${p.y}px) scale(${vs})`;
 }
-function revealInlineEditor(){
-const n=nb(inlineEdit.id);
+function revealInlineEditor(){ revealNode(inlineEdit.id); }
+function revealNode(id){
+const n=nb(id);
 const b=getScreenNodeBounds(n);
 const m=24;
 if(b.x+b.w>cw.clientWidth-m) vx-=Math.min(b.x+b.w-cw.clientWidth+m,Math.max(0,b.x-m));
@@ -2721,7 +2771,9 @@ applyT();
 function closeInlineEditor(){
 const e=inlineEdit;
 inlineEdit=null;
+inlineEl.blur();
 inlineEl.style.display='none';
+inlineEl.value='';
 return e;
 }
 function cancelInlineEditor(){
@@ -2764,20 +2816,152 @@ focusCanvasForShortcuts();
 return true;
 }
 inlineEl.addEventListener('input',()=>{
-if(!inlineEdit) return;
+if(!inlineEdit && !inlineEl.value.trim()){ inlineEl.value=''; return; }
+if(!inlineEdit && !startTyping()) return;
 sizeInlineEditor();
 revealInlineEditor();
 if(getPrimaryTitleNode()?.id===inlineEdit.id) syncTitleWithFirstNodeLabel(inlineEl.value);
 });
+inlineEl.addEventListener('paste',e=>{
+if(!inlineEdit) return;
+const raw=e.clipboardData?.getData('text/plain') || '';
+if(raw.split('\n').filter(x=>x.trim()).length<2 || tryParseSubtreeClipboardPayload(raw)) return;
+const value=inlineEl.value.trim();
+const whole=inlineEl.selectionEnd-inlineEl.selectionStart===inlineEl.value.length;
+// 文の途中に貼った普通の文章は、これまでどおり1つにつなげる
+if(value && !whole && !raw.split('\n').some(x=>x.trim() && outlineLine(x,new Set()).kind!=='text')) return;
+e.preventDefault();
+e.stopPropagation();
+pasteOutline(raw,inlineEdit.id);
+});
 inlineEl.addEventListener('blur',()=>{ if(inlineEdit) commitInlineEditor(); });
 inlineEl.addEventListener('keydown',e=>{
-e.stopPropagation();
 const id=inlineEdit?.id;
 if(!id) return;
-if(e.key==='Enter'){ e.preventDefault(); commitInlineEditor(); }
+e.stopPropagation();
+if((e.ctrlKey||e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase()==='a'){
+// 1回目は文字を全部、続けてもう一度押すと全部のノードを選ぶ
+e.preventDefault();
+const all=inlineEl.value && inlineEl.selectionStart===0 && inlineEl.selectionEnd===inlineEl.value.length;
+if(!all){ inlineEl.select(); return; }
+commitInlineEditor();
+selectAllNodes();
+}
+else if(e.key==='Enter'){ e.preventDefault(); commitInlineEditor(); }
 else if(e.key==='Escape'){ e.preventDefault(); cancelInlineEditor(); }
 else if(e.key==='Tab' && !e.shiftKey){ e.preventDefault(); commitInlineEditor(); if(nb(id)) addChildFromCanvasSelection(id); }
 });
+
+// ---- 箇条書きを枝にする ----
+function outlineLine(raw,numbers){
+const space=raw.match(/^[\s\u3000]*/)[0];
+const indent=[...space].reduce((w,c)=>w+(c==='\t'?4:c==='\u3000'?2:1),0);
+let text=raw.trim(), kind='text', level=0, m;
+if((m=text.match(/^(#{1,6})\s+(.+?)\s*#*$/))){ kind='head'; level=m[1].length; text=m[2]; }
+else if((m=text.match(/^(\d{1,2}(?:[.-]\d{1,2})+)[.)]?\s+(.+)$/)) && numbers.has(m[1].replace(/[.-]\d+$/,''))){ kind='number'; level=m[1].split(/[.-]/).length-1; numbers.add(m[1]); text=m[2]; }
+else if((m=text.match(/^(\d{1,3})(?:[)）、]\s*|[.．](?:\s+|(?=[^\d\s]))|\s+(?=\S))(.+)$/)) && (!/^\d+\s/.test(text) || numbers.has('plain'))){ kind='number'; numbers.add(m[1]); text=m[2]; }
+else if((m=text.match(/^[(（]\d{1,3}[)）]\s*(.+)$/)) || (m=text.match(/^[①-⑳]\s*(.+)$/))){ kind='number'; text=m[1]; }
+else if((m=text.match(/^(?:[-*+–—]\s+|[・•◦‣▪▫■□●○◆◇▶▷►]\s*)(.+)$/))){ kind='bullet'; text=m[1]; }
+if(kind!=='text') text=text.replace(/^\[[ xX]\]\s+/,'');
+let url='';
+text=text.replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g,(_,t,u)=>{ url=url||u; return t; }).replace(/\*\*(.+?)\*\*/g,'$1').replace(/__(.+?)__/g,'$1').replace(/`([^`]+)`/g,'$1').replace(/\t+/g,' ').trim();
+return {text,url,kind,key:kind==='head' ? [0,level,0,0] : [1,indent,{text:0,number:1,bullet:2}[kind],level]};
+}
+function parseOutline(raw){
+const lines=String(raw).replace(/^\uFEFF/,'').split(/\r\n|\r|\n/).filter(x=>x.trim() && !/^\s*(?:```.*|([-*_=])(?:\s*\1){2,})\s*$/.test(x));
+const numbers=new Set();
+// 番号と空白だけの形（このアプリのテキスト書き出しなど）は、1 から始まるときだけ番号とみなす
+if(/^1\s+\S/.test(lines.find(x=>/^\d/.test(x))||'') && lines.some(x=>/^\s*(?:1\.1|2)\s+\S/.test(x))) numbers.add('plain');
+const roots=[], stack=[];
+const before=(a,b)=>{ for(let i=0;i<4;i++) if(a[i]!==b[i]) return a[i]<b[i]; return false; };
+lines.forEach(line=>{
+const item={...outlineLine(line,numbers),children:[]};
+if(!item.text) return;
+while(stack.length && !before(stack[stack.length-1].key,item.key)) stack.pop();
+(stack.length ? stack[stack.length-1].children : roots).push(item);
+stack.push(item);
+});
+return roots;
+}
+function isBlankCard(n){
+return !String(n.label||'').trim() || (nodes.length===1 && !edges.length && n.label==='サンプル');
+}
+// 空の箱には1行目を書き、文字のある箱にはその下へつなぐ。箱がなければ空白に置く
+function pasteOutline(raw,targetId){
+const roots=parseOutline(raw);
+const count=items=>items.reduce((t,x)=>t+1+count(x.children),0);
+const total=count(roots);
+if(!total) return;
+if(total>500){ showToast('一度に貼れるのは500行までです','warn'); return; }
+const target=nb(targetId);
+const editing=inlineEdit?.id===targetId ? inlineEdit : null;
+const blank=target && ((editing?.fresh && !inlineEl.value.trim()) || isBlankCard(target));
+if(editing){
+if(blank && editing.fresh) inlineEl.value=roots[0].text;
+commitInlineEditor();
+}
+if(!(blank && editing?.fresh)) snapshot();
+const added=[];
+if(blank){
+const first=roots.shift();
+keepNodeEdge(target,()=>{ target.label=first.text; if(first.url) target.relatedUrl=first.url; updateNodeMetrics(target); });
+if(getPrimaryTitleNode()?.id===target.id) syncTitleWithFirstNodeLabel(first.text,{lock:true});
+growBranches(first.children,target.id,added);
+growBranches(roots,getParentId(target.id),added,target);
+}else{
+growBranches(roots,target?.id||null,added);
+if(target) target.collapsed=false;
+}
+setSingleSelection(target?.id || added[0]?.id);
+showBranches(target ? [target,...added] : added);
+renderNow();
+showToast(`${total}件のノードを追加しました`);
+}
+function growBranches(items,parentId,added,below=null){
+if(!items.length) return;
+const parent=nb(parentId);
+const siblings=parent ? (getHierarchyMaps().childMap[parentId]||[]).map(nb).filter(Boolean) : [];
+const last=below || siblings.reduce((a,b)=>!a || b.y>a.y ? b : a,null);
+const others=getVisibleNodes().map(getNodeWorldRect);
+const fresh=[];
+const make=(item,pid,depth)=>{
+const from=nb(pid);
+const n=normalizeNode({id:'n'+(nid++),label:item.text,subtext:'',relatedUrl:item.url,status:'none',collapsed:false,fitMode:'shrink',favorite:shouldAutoFavoriteNewNodes(),createdAt:Date.now(),x:0,y:0,order:getNextOutlineOrder(pid||null),color:getColorForNewNode({parentId:pid||null,sourceId:pid||null,newDepth:depth,fallbackColor:from?.color})});
+nodes.push(n);
+if(pid) edges.push(normalizeEdge({id:'e'+(nid++),from:pid,to:n.id,label:''}));
+fresh.push(n);
+return {n,children:item.children.map(c=>make(c,n.id,depth+1))};
+};
+const trees=items.map(x=>make(x,parent?.id||null,parent ? (calcDepthMap()[parentId]||0)+1 : 0));
+depthCache=null;
+fresh.forEach(n=>updateNodeMetrics(n));
+const up=v=>Math.ceil(v/GRID)*GRID;
+const place=(t,left,top)=>{
+t.n.x=left+t.n.w/2; t.n.y=top+t.n.h/2;
+let y=top;
+t.children.forEach(c=>{ y=place(c,up(left+t.n.w)+GRID*4,y)+GRID; });
+return Math.max(top+t.n.h,y-GRID);
+};
+const c=lastCanvasBlankWorldPoint||getViewportCenterWorld();
+let left=last ? last.x-last.w/2 : parent ? parent.x+parent.w/2+GRID*4 : c.x;
+let y=last ? last.y+last.h/2+GRID : parent ? parent.y-parent.h/2 : c.y;
+left=Math.round(left/GRID)*GRID; y=Math.round(y/GRID)*GRID;
+trees.forEach(t=>{ y=up(place(t,left,y))+GRID; });
+const rects=fresh.map(getNodeWorldRect);
+let shift=0;
+const hit=()=>rects.some(r=>others.some(o=>r.left<o.right+GRID/2 && r.right>o.left-GRID/2 && r.top+shift<o.bottom+GRID/2 && r.bottom+shift>o.top-GRID/2));
+while(hit() && shift<GRID*2000) shift+=GRID;
+fresh.forEach(n=>{ n.y+=shift; });
+added.push(...fresh);
+}
+function showBranches(list){
+const r=list.map(getScreenNodeBounds), m=24;
+const l=Math.min(...r.map(b=>b.x)), t=Math.min(...r.map(b=>b.y)), w=Math.max(...r.map(b=>b.x+b.w))-l, h=Math.max(...r.map(b=>b.y+b.h))-t;
+if(w>cw.clientWidth-m*2 || h>cw.clientHeight-m*2){ fitV(); return; }
+vx+=Math.max(m-l,0)-Math.max(l+w-cw.clientWidth+m,0);
+vy+=Math.max(m-t,0)-Math.max(t+h-cw.clientHeight+m,0);
+applyT();
+}
 
 // 子は親の横、兄弟は最後の兄弟の下に置く。重なるときは下へずらす
 function placeBesideParent(n,parentId){
@@ -4427,18 +4611,34 @@ if(!input) return;
 input.focus();
 input.select();
 }
-function toggleIoWithToast(){
-const willOpen=!appEl.classList.contains('io-open');
-setIoOpen(willOpen);
-showToast(willOpen?'データを開きました':'データを閉じました');
+// 矢印の向きで、いちばん近い箱へ移る。横は親子を優先する
+function moveSelection(dx,dy){
+const list=getVisibleNodes();
+if(!list.length) return;
+const from=nb(activeNodeId) || nb([...selectedNodeIds][0]);
+let best=null, bestScore=Infinity;
+if(!from){
+const c=getViewportCenterWorld();
+list.forEach(n=>{ const d=Math.hypot(n.x-c.x,n.y-c.y); if(d<bestScore){ best=n; bestScore=d; } });
+}else{
+const a=getNodeWorldRect(from);
+const linked=new Set(edges.flatMap(e=>e.from===from.id?[e.to]:e.to===from.id?[e.from]:[]));
+list.forEach(n=>{
+if(n.id===from.id) return;
+const b=getNodeWorldRect(n);
+const gapX=Math.max(b.left-a.right,a.left-b.right), gapY=Math.max(b.top-a.bottom,a.top-b.bottom);
+const along=dx ? gapX : gapY, across=Math.max(0,dx ? gapY : gapX);
+if(along<-1 || (dx ? (n.x-from.x)*dx : (n.y-from.y)*dy)<=0) return;
+const near=linked.has(n.id) && (dx || across===0 || meta.layoutMode==='vertical');
+if(!near && across>along*2+GRID) return;
+const score=along+across*3+Math.abs(dx ? n.y-from.y : n.x-from.x)*.1+(near?0:100000)*(dx?1:0);
+if(score<bestScore){ best=n; bestScore=score; }
+});
 }
-function applyLayoutShortcut(layoutValue){
-const select=document.getElementById('layout-mode');
-if(!select) return;
-if(!LAYOUT_LABELS[layoutValue]) return;
-select.value=layoutValue;
-meta.layoutMode=layoutValue;
-document.getElementById('b-auto').click();
+if(!best) return;
+setSingleSelection(best.id);
+revealNode(best.id);
+renderNow();
 }
 // 日本語変換中のキー（確定のEnterなど）は、どの操作にも渡さない
 window.addEventListener('keydown',e=>{ if(e.isComposing || e.keyCode===229) e.stopImmediatePropagation(); },true);
@@ -4461,25 +4661,33 @@ return;
 }
 }, true);
 document.addEventListener('keydown',e=>{
-if(/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName||'')) return;
+if(/^(INPUT|TEXTAREA)$/.test(focusedField()?.tagName||'')) return;
 if((e.ctrlKey||e.metaKey)&&e.key==='z'&&!e.shiftKey){e.preventDefault();document.getElementById('b-undo').click();}
 if((e.ctrlKey||e.metaKey)&&(e.key==='y'||(e.key==='z'&&e.shiftKey))){e.preventDefault();document.getElementById('b-redo').click();}
 });
+const pointerAt={x:-1,y:-1};
+window.addEventListener('pointermove',e=>{ pointerAt.x=e.clientX; pointerAt.y=e.clientY; },{capture:true,passive:true});
 document.addEventListener('keydown',e=>{
-const tag=(document.activeElement?.tagName||'').toUpperCase();
+const tag=(focusedField()?.tagName||'').toUpperCase();
 if(tag==='INPUT' || tag==='TEXTAREA' || tag==='SELECT') return;
+if((e.ctrlKey||e.metaKey) && !e.shiftKey && !e.altKey && (e.key||'').toLowerCase()==='a' && mode!=='edge' && !canvasShortcutBlocked() && focusedField()?.id!=='map-title'){
+// カーソルを重ねた箱、なければ1つだけ選んだ箱の文字を全部選ぶ
+const targetId=document.elementFromPoint(pointerAt.x,pointerAt.y)?.closest?.('.node-card')?.dataset.id || (selectedNodeIds.size===1 ? [...selectedNodeIds][0] : null);
+if(targetId && nb(targetId)){
+e.preventDefault();
+e.stopImmediatePropagation();
+openInlineEditor(targetId);
+return;
+}
+}
 if((e.ctrlKey||e.metaKey) && (e.key||'').toLowerCase()==='a'){
 e.preventDefault();
-selectedNodeIds=new Set(nodes.map(n=>n.id));
-activeNodeId=nodes.length ? nodes[nodes.length-1].id : null;
-selectedEdgeId=null;
-draw();
-showToast(nodes.length?`${nodes.length}件のノードを選択しました`:'選べるノードがありません','ok');
+selectAllNodes();
 }
 });
 document.addEventListener('copy',e=>{
 if(ep.style.display==='block' || eep.style.display==='block') return;
-const activeEl=document.activeElement;
+const activeEl=focusedField();
 const tag=(activeEl?.tagName||'').toUpperCase();
 if(tag==='INPUT' || tag==='TEXTAREA' || tag==='SELECT' || activeEl?.isContentEditable) return;
 const sourceId=getSelectedSubtreeCopySourceId();
@@ -4497,12 +4705,16 @@ if(copyTextToClipboard(textValue,{successMessage:'選択中のノード枝をJSO
 });
 document.addEventListener('paste',e=>{
 if(ep.style.display==='block' || eep.style.display==='block') return;
-const activeEl=document.activeElement;
+const activeEl=focusedField();
 const tag=(activeEl?.tagName||'').toUpperCase();
 if(tag==='INPUT' || tag==='TEXTAREA' || tag==='SELECT' || activeEl?.isContentEditable) return;
 const raw=e.clipboardData?.getData('text/plain') || '';
 const payload=tryParseSubtreeClipboardPayload(raw);
-if(!payload) return;
+if(!payload){
+const id=selectedNodeIds.size===1 ? [...selectedNodeIds][0] : null;
+if(raw.trim()){ e.preventDefault(); pasteOutline(raw,id); }
+return;
+}
 if(!ensureMapTitle({toast:true,focus:true})) return;
 const targetParentId=(activeNodeId && nb(activeNodeId) && selectedNodeIds.has(activeNodeId)) ? activeNodeId : null;
 const anchor=targetParentId ? null : (lastCanvasBlankWorldPoint || getViewportCenterWorld());
@@ -4526,7 +4738,7 @@ if(e.key==='Escape' || (e.key||'').toLowerCase()==='r'){ e.preventDefault(); set
 return;
 }
 if(outlineBackdrop?.classList.contains('open')){
-const tag=(document.activeElement?.tagName||'').toUpperCase();
+const tag=(focusedField()?.tagName||'').toUpperCase();
 const selectedId=activeNodeId && nb(activeNodeId) ? activeNodeId : [...selectedNodeIds][0];
 if(e.key==='Escape' || (e.key||'').toLowerCase()==='o'){ e.preventDefault(); setOutlineOpen(false); return; }
 if(tag==='INPUT' || tag==='TEXTAREA' || tag==='SELECT') return;
@@ -4572,43 +4784,20 @@ return;
 return;
 }
 if(ep.style.display==='block' || eep.style.display==='block') return;
-const tag=(document.activeElement?.tagName||'').toUpperCase();
+const tag=(focusedField()?.tagName||'').toUpperCase();
 if(tag==='INPUT' || tag==='TEXTAREA' || tag==='SELECT') return;
-const key=(e.key||'').toLowerCase();
-const hasShortcutModifier=!!(e.ctrlKey || e.metaKey || e.altKey);
-const layoutShortcutMap={
-'1':'radial',
-'2':'radial_half',
-'3':'radial_fan',
-'4':'horizontal',
-'5':'vertical',
-'6':'outline'
-};
-if(e.key==='?'){ e.preventDefault(); setHelpOpen(true); return; }
 if(e.key==='Escape'){
 if(appEl.classList.contains('io-open')){ e.preventDefault(); setIoOpen(false); showToast('データを閉じました'); return; }
 if(mode==='edge' || efrom){ e.preventDefault(); sm('select'); showToast('選ぶに戻しました'); return; }
 if(selectedNodeIds.size || selectedEdgeId){ e.preventDefault(); clearSelection(); draw(); showToast('選択を解除しました'); return; }
 }
-if(hasShortcutModifier) return;
-if(key==='o'){ e.preventDefault(); setOutlineOpen(true); return; }
-if(key==='d'){ e.preventDefault(); toggleIoWithToast(); return; }
-if(key==='m'){ e.preventDefault(); focusMapTitle(); return; }
-if(key==='o'){ e.preventDefault(); if(!ensureMapTitle({toast:true,focus:true})) return; setOutlineOpen(!appEl.classList.contains('outline-open')); return; }
-if(key==='b'){ e.preventDefault(); advancedUiOpen=!advancedUiOpen; updateHUD(); showToast(advancedUiOpen?'詳細ツールを開きました':'詳細ツールを閉じました'); return; }
-if(key==='n'){ if(!ensureMapTitle()) return; e.preventDefault(); snapshot(); const node=createStandaloneNode({status:'none',fitMode:'shrink'}); draw(); if(node) openEp(node.id); return; }
-if(key==='s'){ e.preventDefault(); sm('select'); showToast('選ぶモードにしました'); return; }
-if(key==='e'){ e.preventDefault(); const nextMode=mode==='edge'?'select':'edge'; sm(nextMode); showToast(nextMode==='edge'?'線をつなぐモードにしました':'選ぶモードにしました'); return; }
-if(key==='a'){ e.preventDefault(); document.getElementById('b-auto').click(); return; }
-if(key==='f'){ e.preventDefault(); fitV(); showToast('全体が見える位置に戻しました'); return; }
-if(key==='p'){ e.preventDefault(); document.getElementById('b-png').click(); return; }
-if(layoutShortcutMap[key]){ e.preventDefault(); applyLayoutShortcut(layoutShortcutMap[key]); return; }
-if(appEl.classList.contains('io-open') && key==='j'){ e.preventDefault(); activateExportTab('json'); showToast('JSON表示に切り替えました'); return; }
-if(appEl.classList.contains('io-open') && key==='t'){ e.preventDefault(); activateExportTab('text',{copy:true}); return; }
+if(e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || mode!=='select') return;
+const dir={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
+if(dir){ e.preventDefault(); moveSelection(...dir); }
 });
 document.addEventListener('keydown',e=>{
 if(ep.style.display==='block' || eep.style.display==='block') return;
-const activeEl=document.activeElement;
+const activeEl=focusedField();
 const tag=(activeEl?.tagName||'').toUpperCase();
 const activeId=activeEl?.id||'';
 const blockingTextField=(tag==='INPUT' || tag==='TEXTAREA' || tag==='SELECT') && activeId!=='map-title';
@@ -4625,7 +4814,7 @@ openEp(child.id);
 });
 document.addEventListener('keydown',e=>{
 if(ep.style.display==='block' || eep.style.display==='block') return;
-const activeEl=document.activeElement;
+const activeEl=focusedField();
 const tag=(activeEl?.tagName||'').toUpperCase();
 const activeId=activeEl?.id||'';
 const blockingTextField=(tag==='INPUT' || tag==='TEXTAREA' || tag==='SELECT') && activeId!=='map-title';
@@ -5008,6 +5197,8 @@ sharedUrlBannerShown=!!open;
 }
 function saveSharedUrlAsCurrentMap(){
 try{ history.replaceState(null,'',getCleanUrlWithoutShareParam()); }catch(_err){}
+appEl.dataset.bootSource='resume';
+markDirty();
 setSharedUrlBanner(false);
 markDirty();
 showToast('共有URLの内容を今のマップとして保存しました');
@@ -5439,6 +5630,14 @@ const boot={source:'starter',phase:'prepare'};
 updateBootState(boot);
 const loadedFromUrl=tryLoadSharedMapFromUrl();
 boot.source=loadedFromUrl?'share':'starter';
+if(!loadedFromUrl && window.resumeLastMap?.()){
+setStartSceneOpen(false);
+updateUndoUI();
+boot.source='resume';
+boot.phase='ready';
+updateBootState(boot);
+return;
+}
 boot.phase='drawing';
 updateBootState(boot);
 draw();
@@ -6360,7 +6559,7 @@ function ensureDom(){if(document.getElementById('mmm-restore-layer'))return;cons
 function openPanel(){ensureDom();cleanupMode=false;document.getElementById('mmm-restore-layer')?.classList.add('open');renderList();setPanelStatus('','');}
 function closePanel(){document.getElementById('mmm-restore-layer')?.classList.remove('open');cleanupMode=false;cleanupPreviewIds=[];}
 function ensureToolbar(){const tb=document.getElementById('tb');if(!tb||document.getElementById('mmm-browser-save'))return;const group=document.createElement('div');group.className='tb-group tb-save-restore-group';group.innerHTML=`<span class="tb-label" data-en="SAVE">保存・復元</span><div class="tb-row"><button id="mmm-browser-save" class="primary-action" type="button">ブラウザに保存</button><button id="mmm-restore-open" type="button">保存済み一覧</button><button id="mmm-json-load" type="button">JSONを一覧に追加</button><button id="mmm-cleanup-open" type="button">整理</button></div><span id="mmm-last-saved-chip" class="mmm-restore-lastsave"></span>`;tb.appendChild(group);document.getElementById('mmm-browser-save')?.addEventListener('click',saveCurrentToBrowser);document.getElementById('mmm-restore-open')?.addEventListener('click',openPanel);document.getElementById('mmm-json-load')?.addEventListener('click',()=>{ensureDom();document.getElementById('mmm-json-file-input')?.click();});document.getElementById('mmm-cleanup-open')?.addEventListener('click',openCleanupMode);updateLastSavedChip();}
-function blockProtectedAutosavePayload(value){try{const p=JSON.parse(String(value||''));const title=String(p?.mapTitle||p?.state?.meta?.title||'').trim();const first=String(p?.state?.nodes?.[0]?.label||'').trim();if(isProtectedSampleTitle(title)||(!title&&isProtectedSampleTitle(first))){return true;}return false;}catch(_){return false;}}
+function blockProtectedAutosavePayload(value){try{const p=JSON.parse(String(value||''));if((p?.state?.nodes?.length||0)>1)return false;const title=String(p?.mapTitle||p?.state?.meta?.title||'').trim();const first=String(p?.state?.nodes?.[0]?.label||'').trim();if(isProtectedSampleTitle(title)||(!title&&isProtectedSampleTitle(first))){return true;}return false;}catch(_){return false;}}
 function installAutosaveGuard(){try{const proto=Storage&&Storage.prototype;if(!proto||proto.__mmmSampleAutosaveGuard)return;const original=proto.setItem;Object.defineProperty(proto,'__mmmSampleAutosaveGuard',{value:true});proto.setItem=function(key,value){if(String(key)===AUTOSAVE_KEY&&blockProtectedAutosavePayload(value)){return undefined;}return original.apply(this,arguments);};const raw=localStorage.getItem(AUTOSAVE_KEY);if(raw&&blockProtectedAutosavePayload(raw))localStorage.removeItem(AUTOSAVE_KEY);}catch(_){} }
 function boot(){ensureToolbar();ensureDom();installAutosaveGuard();updateLastSavedChip();try{window.MmmSaveRestoreLibrary={save:saveCurrentToBrowser,open:openPanel,cleanup:openCleanupMode,read:readLib};}catch(_){} }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
@@ -7036,24 +7235,67 @@ window.MmmPocketLitePcImport={open:openImport,close:closeImport,parse:parseInput
 'use strict';
 if(window.__MMM_PREVIOUS_RESTORE_LITE_APPLIED__)return;
 window.__MMM_PREVIOUS_RESTORE_LITE_APPLIED__=true;
-const K='mindmap_autosave_v2',AGE=1000*60*60*24*14;
-let timer=0,restoring=false;
-function can(){try{localStorage.setItem('__mm_t','1');localStorage.removeItem('__mm_t');return true}catch(e){return false}}
-function title(){try{return (meta&&meta.title)||document.getElementById('map-title')?.value||'案件マインドマップ'}catch(e){return'案件マインドマップ'}}
-function payload(){return{savedAt:Date.now(),appVersion:(typeof APP_VERSION!=='undefined'?APP_VERSION:''),mapTitle:title(),state:{nodes,edges,nid,meta},viewport:{vx,vy,vs},selection:{activeNodeId,selectedEdgeId,selectedNodeIds:Array.from(selectedNodeIds||[])},mode:typeof mode==='string'?mode:'select'}}
-function save(){if(restoring||!can())return;try{localStorage.setItem(K,JSON.stringify(payload()))}catch(e){}}
-function schedule(){clearTimeout(timer);timer=setTimeout(save,700)}
-function read(){if(!can())return null;try{const raw=localStorage.getItem(K);if(!raw)return null;const p=JSON.parse(raw);if(!p?.state?.nodes?.length)return null;if(p.savedAt&&(Date.now()-p.savedAt)>AGE)return null;return p}catch(e){return null}}
-function applyView(v){try{if(!v)return;if(Number.isFinite(v.vx))vx=v.vx;if(Number.isFinite(v.vy))vy=v.vy;if(Number.isFinite(v.vs)&&v.vs>0)vs=Math.max(.05,v.vs);if(typeof applyT==='function')applyT()}catch(e){}}
-function applySel(s){try{if(s?.activeNodeId&&typeof setSingleSelection==='function'&&nodes.some(n=>n.id===s.activeNodeId))setSingleSelection(s.activeNodeId);else if(typeof clearSelection==='function')clearSelection();if(s?.selectedEdgeId&&typeof eb==='function'&&eb(s.selectedEdgeId))selectedEdgeId=s.selectedEdgeId}catch(e){}}
-function restore(p=read()){if(!p||restoring)return false;try{restoring=true;if(typeof restoreState==='function')restoreState(p.state);else if(typeof replaceMapData==='function')replaceMapData(p.state,{toastMessage:'前回の内容を復元しました',skipHistory:true});applyView(p.viewport);applySel(p.selection);if(typeof sm==='function'&&p.mode)sm(p.mode);if(typeof renderNow==='function')renderNow();else if(typeof draw==='function')draw();if(typeof markSaved==='function')markSaved();if(typeof showToast==='function')showToast('前回の内容を復元しました');return true}catch(e){console.warn('previous restore failed',e);return false}finally{restoring=false}}
-window.restorePreviousMap=restore;
-try{const old=markDirty;markDirty=function(){old.apply(this,arguments);schedule()}}catch(e){}
+const K='mindmap_autosave_v2';
+// touched: このタブで書き換えた / known: このタブが最後に読み書きした保存の時刻
+let timer=0,touched=false,known=0;
+function stored(){try{const p=JSON.parse(localStorage.getItem(K)||'null');return p?.state?.nodes?.length?p:null}catch(e){return null}}
+// 書きかけの文字も含める
+function currentNodes(){
+if(!inlineEdit) return nodes;
+const value=document.getElementById('inline-editor').value.replace(/\s*\n\s*/g,' ').trim();
+if(!value) return inlineEdit.fresh ? nodes.filter(n=>n.id!==inlineEdit.id) : nodes;
+return nodes.map(n=>n.id===inlineEdit.id ? {...n,label:value} : n);
+}
+function save(){
+clearTimeout(timer);
+// 共有URLで開いたマップは、自分の続きを上書きしない
+const app=document.getElementById('app');
+if(app.dataset.bootPhase!=='ready' || app.dataset.bootSource==='share') return;
+const before=stored();
+// 別のタブが新しく保存していたら、見ているだけのタブでは触らない
+if(!touched && before?.savedAt!==known) return;
+const list=currentNodes(), ids=new Set(list.map(n=>n.id));
+try{
+if(!list.length || (list.length===1 && list[0].label==='サンプル' && !list[0].subtext)){
+if(touched) localStorage.removeItem(K);
+}else{
+const savedAt=Date.now();
+localStorage.setItem(K,JSON.stringify({savedAt,appVersion:typeof APP_VERSION!=='undefined'?APP_VERSION:'',mapTitle:meta.title||'',state:{nodes:list,edges:edges.filter(e=>ids.has(e.from)&&ids.has(e.to)),nid,meta},viewport:{vx,vy,vs,w:cw.clientWidth,h:cw.clientHeight},selection:{activeNodeId}}));
+known=savedAt;
+}
+touched=false;
+}catch(e){}
+}
+function schedule(){ touched=true; clearTimeout(timer); timer=setTimeout(save,700); }
+window.resumeLastMap=function(){
+const p=stored();
+if(!p) return false;
+try{
+restoreState(p.state);
+const v=p.viewport||{};
+if([v.vx,v.vy,v.vs].every(Number.isFinite) && v.vs>0){
+vs=v.vs;
+vx=v.vx+(v.w ? (cw.clientWidth-v.w)/2 : 0);
+vy=v.vy+(v.h ? (cw.clientHeight-v.h)/2 : 0);
+}
+const inView=getVisibleNodes().some(n=>{ const b=getScreenNodeBounds(n); return b.x<cw.clientWidth && b.x+b.w>0 && b.y<cw.clientHeight && b.y+b.h>0; });
+if(!inView) fitV();
+if(nb(p.selection?.activeNodeId)) setSingleSelection(p.selection.activeNodeId);
+renderNow();
+markSaved();
+known=p.savedAt;
+touched=false;
+clearTimeout(timer);
+return true;
+}catch(e){ console.warn('resume failed',e); return false; }
+};
+const mark=markDirty;
+markDirty=function(){ mark.apply(this,arguments); schedule(); };
 document.addEventListener('input',schedule,{capture:true,passive:true});
 document.addEventListener('change',schedule,{capture:true,passive:true});
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')save()},{capture:true});
-window.addEventListener('beforeunload',save,{capture:true});
-/* 起動時の復元提案は出さない。手動復元用の window.restorePreviousMap は残す。 */
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='hidden') save(); },true);
+window.addEventListener('pagehide',save,true);
+window.addEventListener('beforeunload',save,true);
 })();
 </script><script id="patch-v1-9-16-remove-outliner">
 (function(){
