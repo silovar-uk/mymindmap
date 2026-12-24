@@ -2766,6 +2766,7 @@ return true;
 inlineEl.addEventListener('input',()=>{
 if(!inlineEdit) return;
 sizeInlineEditor();
+revealInlineEditor();
 if(getPrimaryTitleNode()?.id===inlineEdit.id) syncTitleWithFirstNodeLabel(inlineEl.value);
 });
 inlineEl.addEventListener('blur',()=>{ if(inlineEdit) commitInlineEditor(); });
@@ -5095,8 +5096,7 @@ function writeCurrentExportToBox(kind=currentExportKind,{silent=false}={}){
 const ioBox=document.getElementById('j-io');
 const hasSelection=getSelectionExportNodeIds().size>0;
 if(ioBox) ioBox.value=getExportString(kind);
-if(kind==='text') setIoStatus(hasSelection?'選択中ノードだけを構造付きテキストで表示しました。編集してそのまま読み込めます。':'今のテキストを表示しました。編集してそのまま読み込めます。','ok');
-else setIoStatus('今のJSONを表示しました。必要ならそのまま編集して読み込めます。','ok');
+setIoStatus(hasSelection?'選択中のノードだけ':'','ok');
 if(!silent) showToast(kind==='text'?(hasSelection?'選択中ノードをテキスト表示しました':'テキストを表示しました'):kind==='md'?(hasSelection?'選択中ノードをテキスト表示しました':'テキストを表示しました'):'JSONを表示しました');
 }
 function setIoStatus(message,tone='warn'){
@@ -5109,18 +5109,13 @@ box.classList.add(tone);
 function previewImportText(){
 const raw=document.getElementById('j-io').value;
 if(!String(raw||'').trim()){
-setIoStatus('未解析です。JSON / テキスト を貼り付けて内容を確認してください。','warn');
+setIoStatus('','warn');
 return null;
 }
 try{
 const importKind=detectImportKind(raw,currentExportKind);
 const d=parseImportData(raw,{kind:currentExportKind});
-const lines=[
-`形式: ${importKind==='json'?'JSON':importKind==='md'?'テキスト':'テキスト'}`,
-`ノード: ${d.nodes.length}件 / エッジ: ${d.edges.length}件`,
-`マップ名: ${d.meta.title||'案件マインドマップ'}`,
-`並び方: ${getLayoutLabel(d.meta.layoutMode||'radial')}`
-];
+const lines=[`${importKind==='json'?'JSON':'テキスト'}　ノード${d.nodes.length}件・線${d.edges.length}本`];
 const warns=[];
 if(importKind==='json'){
 const cleaned=String(raw||'').trim().replace(/^﻿/,'');
@@ -5135,8 +5130,6 @@ if(rawDuplicateNodeCount>0) warns.push(`重複ノードID: ${rawDuplicateNodeCou
 if(droppedEdges>0) warns.push(`存在しないノードを指すエッジを除外: ${droppedEdges}件`);
 if(rawDuplicateEdgeCount>0) warns.push(`重複エッジID: ${rawDuplicateEdgeCount}件を自動補正`);
 if(zeroPosCount===d.nodes.length && d.nodes.length>1) warns.push('座標がないので、読み込み後に自動整列します。');
-}else{
-warns.push(importKind==='md'?'テキスト の見出しと箇条書きからノードを再構成します。':'テキストの箇条書きからノードを再構成します。');
 }
 if(warns.length) lines.push('注意: '+warns.join(' / '));
 setIoStatus(lines.join('\n'),warns.length?'warn':'ok');
@@ -5281,7 +5274,7 @@ const kind=detectImportKind(document.getElementById('j-io').value,currentExportK
 const backupState={nodes:nodes.map(normalizeNode),edges:edges.map(normalizeEdge),nid,meta:JSON.parse(JSON.stringify(meta||{}))};
 if(typeof snapshot==='function') snapshot();
 replaceMapData(d,{toastMessage:kind==='json'?'JSONを読み込みました':kind==='md'?'テキストから読み込みました':'テキストから読み込みました'});
-setIoStatus((kind==='json'?'JSON':'テキスト')+' を読み込みました。直前の状態は Undo で戻せます。','ok');
+setIoStatus('置き換えました','ok');
 window.__lastImportBackupState=backupState;
 }catch(err){
 const raw=document.getElementById('j-io').value;
@@ -7936,6 +7929,37 @@ html[data-theme="paper"] body .mmm-restore-card :is(span,div,small){opacity:1 !i
 html[data-theme="paper"] body .mmm-restore-card span{background:none !important;border-color:#d9cfba !important;box-shadow:none !important;border-radius:4px !important;color:#665f54 !important}
 #cw .hud-chip{white-space:nowrap;max-width:none !important}#cw #focus-chip-clear{min-height:28px !important;padding:0 8px !important;border:1px solid var(--c-line) !important;background:none !important;border-radius:4px !important;clip-path:none !important;box-shadow:none !important;white-space:nowrap}
 @media (max-width:1240px){#app #tb #mmm-last-saved-chip{display:none !important}#app #tb #map-title{width:170px !important;flex-basis:170px}#app #tb button,#app #tb summary{padding:0 8px !important}#app #tb select{max-width:130px}}
+/* データパネル：閉じている間は見えず、フォーカスも当たらない */
+#app #main,#app #main #cw{overflow:hidden !important;overflow:clip !important}
+html body #app #main #io-wrap{--io-w:min(400px,44vw);width:0 !important;min-width:0 !important;overflow:hidden !important;overflow:clip !important;visibility:hidden;border:0 !important;background:var(--c-card) !important;box-shadow:none !important;transition:width .2s ease,visibility 0s .2s !important}
+html body #app.io-open #main #io-wrap{width:var(--io-w) !important;visibility:visible;border-left:1px solid var(--c-line) !important;transition:width .2s ease !important}
+html body #app #io-wrap #io{width:var(--io-w) !important;height:100% !important;padding:14px 16px 16px !important;background:none !important;overflow:auto !important;display:flex !important;flex-direction:column !important}
+html body #app #io-wrap .io-panel{flex:1 0 auto !important;height:auto !important;min-height:100% !important;display:flex !important;flex-direction:column !important;gap:12px !important;padding:0 !important;margin:0 !important;border:0 !important;background:none !important;box-shadow:none !important;clip-path:none !important;border-radius:0 !important}
+html body #app #io-wrap .io-panel::before,html body #app #io-wrap .io-panel::after{display:none !important}
+#io-wrap .io-row{display:flex;align-items:center;gap:8px}
+#io-wrap .io-row.head{justify-content:space-between}
+html body #app #io-wrap .io-ttl{font:700 17px/1.4 var(--font-ui-ja) !important;color:var(--c-ink) !important;letter-spacing:0 !important;margin:0 !important}
+html body #app #io-wrap button{flex:1 1 0;min-width:0 !important;width:auto !important;height:40px !important;min-height:40px !important;margin:0 !important;padding:0 10px !important;font:500 14px/1.2 var(--font-ui-ja) !important;letter-spacing:0 !important;white-space:nowrap;color:var(--c-ink) !important;background:var(--c-card) !important;border:1px solid var(--c-line) !important;border-radius:4px !important;box-shadow:none !important;clip-path:none !important;transform:none !important;text-shadow:none !important;display:flex !important;align-items:center;justify-content:center}
+html body #app #io-wrap button::before,html body #app #io-wrap button::after{display:none !important}
+html body #app #io-wrap button:hover:not(:disabled){background:var(--c-hover) !important}
+html body #app #io-wrap #b-cpy-export{flex-grow:1.5}
+html body #app #io-wrap #b-io-inline{flex:0 0 auto;border-color:transparent !important}
+html body #app #io-wrap #b-imp{flex:0 0 44px;width:100% !important;height:44px !important;background:var(--c-on) !important;color:var(--c-on-ink) !important;border-color:var(--c-on) !important}
+html body #app #io-wrap #b-imp:hover{background:var(--c-on) !important;opacity:.88}
+html body #app #io-wrap .io-tabs{display:flex !important;gap:0 !important;width:100%;border:1px solid var(--c-line);border-radius:6px;overflow:hidden;padding:0 !important;background:none !important}
+html body #app #io-wrap .io-tabs button{border:0 !important;border-radius:0 !important}
+html body #app #io-wrap .io-tabs button.act{background:var(--c-on) !important;color:var(--c-on-ink) !important}
+html body #app #io-wrap .io-export-options{flex-wrap:wrap !important;gap:4px 16px !important;margin:0 !important;padding:0 !important;border:0 !important;background:none !important}
+html body #app #io-wrap .tb-check{align-items:center;gap:7px !important;min-height:28px !important;margin:0 !important;padding:0 !important;border:0 !important;background:none !important;box-shadow:none !important;clip-path:none !important;color:var(--c-ink) !important;font:500 14px/1.4 var(--font-ui-ja) !important;cursor:pointer}
+html body #app #io-wrap .tb-check *{font:inherit !important;color:inherit !important}
+html body #app #io-wrap .tb-check input{width:16px !important;height:16px !important;margin:0 !important;accent-color:var(--c-focus)}
+html body #app #io-wrap #j-io{flex:1 1 110px !important;width:100% !important;height:auto !important;min-height:110px !important;max-height:none !important;margin:0 !important;padding:10px 12px !important;resize:none !important;font:400 13px/1.6 var(--font-ui-ja) !important;color:var(--c-ink) !important;background:var(--c-paper) !important;border:1px solid var(--c-line) !important;border-radius:4px !important;box-shadow:none !important}
+html body #app #io-wrap #io-status{margin:0 !important;padding:0 !important;min-height:0 !important;border:0 !important;background:none !important;box-shadow:none !important;color:var(--c-sub) !important;font:400 13px/1.6 var(--font-ui-ja) !important;white-space:pre-line;overflow-wrap:anywhere}
+html body #app #io-wrap #io-status:empty{display:none !important}
+html body #app #io-wrap #io-status.err{color:var(--c-danger) !important}
+html body #app #io-wrap .io-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@media (max-width:900px){html body #app #main #io-wrap{--io-w:min(400px,100vw);position:absolute !important;right:0;top:0;bottom:0}}
+@media (prefers-reduced-motion:reduce){html body #app #main #io-wrap{transition:none !important}}
 </style>
 <script id="paper-ui">
 (function(){
@@ -8054,6 +8078,27 @@ bar.style.visibility=(bottom<0 || y>cw.clientHeight-10) ? 'hidden' : 'visible';
 updateCreatedAtUi=function(){ const t=$('show-created-at-toggle'); if(t) t.checked=!!meta?.showCreatedAt; const l=$('show-created-at-label'); if(l) l.textContent='追加時間を表示'; };
 updateCreatedAtUi();
 updateQuickbar();
+// データパネルの並びを組み直す
+const panel=document.querySelector('#io-wrap .io-panel');
+const line=(cls,...els)=>{ const d=document.createElement('div'); d.className=('io-row '+cls).trim(); d.append(...els); return d; };
+$('b-out-refresh').textContent='更新';
+$('b-share-url-hi').textContent='URLをコピー';
+['b-share-url-hi','b-short-url-site'].forEach(id=>$(id).removeAttribute('title'));
+const parts=[
+line('head',panel.querySelector('.io-ttl'),$('b-io-inline')),
+panel.querySelector('.io-tabs'),$('io-export-options'),panel.querySelector('.io-label'),$('j-io'),$('io-status'),
+line('',$('b-out-refresh'),$('b-in-clear'),$('b-cpy-export')),
+line('',$('b-share-url-hi'),$('b-short-url-site')),
+$('b-imp')
+];
+// 完了ノードを抜いたまま置き換えて失わないよう、最初から含める
+$('export-omit-done').checked=true;
+const ioStash=document.createElement('div');
+ioStash.hidden=true;
+ioStash.append(...panel.childNodes);
+panel.append(...parts,ioStash);
+// 画面の土台は横にも縦にもずらさない
+['main','cw','app'].forEach(id=>$(id).addEventListener('scroll',e=>{ if(e.target===e.currentTarget){ e.currentTarget.scrollLeft=0; e.currentTarget.scrollTop=0; } }));
 }
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',init,{once:true}); else init();
 })();
