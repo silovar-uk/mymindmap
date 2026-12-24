@@ -3778,7 +3778,6 @@ const favoriteX=n.w/2-NODE_INNER_PAD_X-favoriteSize-(hasVisibleChildren(n.id) &&
 const favoriteY=headerTop+Math.max(0,(NODE_NUMBER_BADGE_HEIGHT-favoriteSize)/2);
 const linkUrl=getNodeRelatedUrl(n);
 const topActionSize=16;
-const topActionGap=6;
 if(!meta?.presentationMode && linkUrl){
 const linkGroup=document.createElementNS('http://www.w3.org/2000/svg','g');
 linkGroup.setAttribute('data-id',n.id);
@@ -3823,7 +3822,7 @@ doneGroup.setAttribute('data-id',n.id);
 doneGroup.setAttribute('data-action','toggle-done');
 doneGroup.style.cursor='pointer';
 const boxSize=16;
-const boxX=favoriteX-boxSize-6-(linkUrl ? (topActionSize+topActionGap) : 0);
+const boxX=n.w/2+8;
 const boxY=favoriteY;
 const doneTap=document.createElementNS('http://www.w3.org/2000/svg','rect');
 doneTap.setAttribute('x',boxX-4);
