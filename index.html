@@ -5840,8 +5840,8 @@ return;
 openEp(nodeId);
 }
 // 前の内容を消さずに、まっさらなマップから始める
-function startNewMap(){
-window.beginNewMap?.();
+function startNewMap(opts){
+window.beginNewMap?.(opts);
 meta={title:'',layoutMode:'horizontal',hideDone:true,showCreatedAt:false,presentationMode:false};
 document.getElementById('map-title').value='';
 document.getElementById('layout-mode').value=meta.layoutMode;
@@ -5894,6 +5894,19 @@ svgEl('rect',{x:n.x-n.w/2,y:n.y-n.h/2,width:n.w,height:n.h,rx:5,fill:c.fill,stro
 k.titleLines.forEach((line,i)=>{ svgEl('text',{x:n.x-n.w/2+NODE_INNER_PAD_X,y:n.y-n.h/2+GRID/2+k.row*(i+.5),'font-size':k.fontSize,'font-weight':k.weight,'dominant-baseline':'central',fill:c.ink},svg).textContent=line; });
 });
 return svg;
+}
+// 一覧用：中身を一時的に差し替えて描き、すぐ戻す
+function thumbOf(data){
+const keep=[nodes,edges,meta,inlineEdit,depthCache];
+try{
+meta={layoutMode:'horizontal',hideDone:true,...(data.meta||{}),focusMode:false,focusNodeId:null};
+nodes=(data.nodes||[]).map(normalizeNode);
+edges=(data.edges||[]).map(normalizeEdge);
+inlineEdit=null; depthCache=null;
+nodes.forEach(n=>updateNodeMetrics(n));
+return mapThumb();
+}catch(e){ console.warn('thumb failed',e); return null; }
+finally{ [nodes,edges,meta,inlineEdit,depthCache]=keep; }
 }
 function askResume(){
 const d=document.createElement('dialog');
@@ -6761,55 +6774,7 @@ patchFullPngExport();
 try{ if(typeof updateQuickbar==='function') updateQuickbar(); }catch(_e){}
 })();
 </script><style id="patch-v1-9-30-save-restore-library-style">
-#mmm-restore-layer{position:fixed;inset:0;z-index:6200;display:none;pointer-events:none;color:var(--sf-text-0,#f8fafc);font-family:var(--font-ui-ja,"Noto Sans JP",sans-serif)}
-#mmm-restore-layer.open{display:block;pointer-events:auto}.mmm-restore-backdrop{position:absolute;inset:0;background:rgba(1,4,8,.68);backdrop-filter:blur(5px)}
-.mmm-restore-sheet{position:absolute;right:18px;top:18px;bottom:18px;width:min(780px,calc(100vw - 36px));display:flex;flex-direction:column;gap:12px;padding:16px;border:1px solid rgba(104,228,255,.28);border-radius:22px;background:radial-gradient(circle at 12% 0%,rgba(56,230,255,.15),transparent 28%),linear-gradient(180deg,rgba(18,27,40,.99),rgba(5,7,11,.995));box-shadow:0 24px 68px rgba(0,0,0,.48),inset 0 1px 0 rgba(255,255,255,.06);overflow:hidden}.mmm-restore-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.mmm-restore-kicker{font-size:10px;font-weight:1000;letter-spacing:.14em;color:#38e6ff;line-height:1.2}.mmm-restore-title{margin-top:3px;font-size:22px;font-weight:1000;line-height:1.25;color:#f7fbff}.mmm-restore-sub{margin-top:5px;color:#a8b5c6;font-size:12px;line-height:1.55}.mmm-restore-head-actions,.mmm-restore-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.mmm-restore-btn{min-height:34px;padding:7px 12px;border:1px solid rgba(132,145,164,.24);border-radius:12px;background:linear-gradient(180deg,rgba(29,36,48,.96),rgba(12,17,24,.98));color:#f7fbff;font-size:12px;font-weight:900;cursor:pointer}.mmm-restore-btn:hover:not(:disabled){border-color:rgba(255,255,255,.22);transform:translateY(-1px)}.mmm-restore-btn:disabled{opacity:.42;cursor:not-allowed;transform:none}.mmm-restore-btn.primary{border-color:rgba(56,230,255,.58);background:linear-gradient(180deg,#7df2ff,#38e6ff);color:#041017}.mmm-restore-btn.warn{border-color:rgba(255,227,109,.42);color:#fff3b0}.mmm-restore-btn.danger{border-color:rgba(255,107,120,.42);color:#ffe5e7;background:linear-gradient(180deg,rgba(50,18,24,.96),rgba(24,10,14,.98))}.mmm-restore-btn.ghost{background:rgba(255,255,255,.035)}.mmm-restore-status{padding:10px 12px;border:1px solid rgba(132,145,164,.18);border-radius:14px;background:rgba(255,255,255,.035);color:#d6dee8;font-size:12px;line-height:1.55;white-space:pre-wrap}.mmm-restore-status.ok{border-color:rgba(56,230,255,.32);color:#bff4ff}.mmm-restore-status.warn{border-color:rgba(255,227,109,.32);color:#fff4c7}.mmm-restore-status.err{border-color:rgba(255,107,120,.38);color:#ffe1e5}.mmm-restore-list{display:flex;flex-direction:column;gap:9px;overflow:auto;padding-right:4px;min-height:0;flex:1}.mmm-restore-empty{padding:22px;border:1px dashed rgba(132,145,164,.28);border-radius:16px;color:#9fb0c4;font-size:13px;line-height:1.6;text-align:center;background:rgba(255,255,255,.025)}.mmm-restore-card{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;padding:12px;border:1px solid rgba(132,145,164,.18);border-radius:16px;background:linear-gradient(180deg,rgba(20,27,38,.88),rgba(9,13,19,.94));box-shadow:0 10px 24px rgba(0,0,0,.18)}.mmm-restore-card.cleanup-target{border-color:rgba(255,227,109,.42);box-shadow:0 0 0 1px rgba(255,227,109,.08),0 10px 24px rgba(0,0,0,.18)}.mmm-restore-card.selected{border-color:rgba(56,230,255,.48);box-shadow:0 0 0 1px rgba(56,230,255,.12),0 10px 24px rgba(0,0,0,.18)}.mmm-restore-select-cell{display:flex;align-items:center;justify-content:center;min-width:24px;height:100%;cursor:pointer}.mmm-restore-select-cell input{width:16px;height:16px;accent-color:#38e6ff;cursor:pointer}.mmm-restore-map-title{font-size:14px;font-weight:1000;line-height:1.35;color:#fff}.mmm-restore-file{margin-top:3px;font-size:11px;color:#8fa1b7;line-height:1.35;word-break:break-all}.mmm-restore-meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.mmm-restore-pill{display:inline-flex;align-items:center;gap:4px;padding:4px 7px;border:1px solid rgba(132,145,164,.18);border-radius:999px;background:rgba(255,255,255,.04);font-size:11px;color:#d6dee8;line-height:1.2}.mmm-restore-source{color:#041017;background:#7df2ff;border-color:rgba(56,230,255,.72);font-weight:1000}.mmm-node-preview{display:flex;flex-wrap:wrap;gap:5px;margin-top:9px;opacity:.64}.mmm-node-preview::before{content:"上位ノード";font-size:10px;color:#72839a;line-height:1.75;margin-right:2px}.mmm-node-preview-chip{display:inline-flex;align-items:center;max-width:190px;padding:3px 7px;border:1px solid rgba(132,145,164,.13);border-radius:999px;background:rgba(255,255,255,.026);color:#b7c3d3;font-size:11px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mmm-node-preview-chip.root{color:#dfe8f4;background:rgba(56,230,255,.052);border-color:rgba(56,230,255,.13)}.mmm-node-preview-chip.child{color:#9fb0c4}.mmm-restore-card-actions{display:flex;flex-direction:column;gap:7px;align-items:stretch}.mmm-restore-lastsave{display:inline-flex;align-items:center;min-height:22px;padding:3px 8px;border:1px solid rgba(132,145,164,.20);border-radius:999px;background:rgba(255,255,255,.035);color:var(--sf-text-2,#9aa8ba);font-size:11px;font-weight:700;white-space:nowrap}.tb-save-restore-group .tb-row{gap:7px}.tb-save-restore-group #mmm-last-saved-chip{margin-top:1px}.mmm-hidden-file{display:none!important}.mmm-save-popup{position:fixed;right:18px;top:18px;z-index:7000;width:min(360px,calc(100vw - 36px));padding:14px 15px;border:1px solid rgba(56,230,255,.42);border-radius:18px;background:radial-gradient(circle at 12% 0%,rgba(56,230,255,.16),transparent 34%),linear-gradient(180deg,rgba(18,27,40,.98),rgba(5,7,11,.992));box-shadow:0 22px 54px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.07);color:#f7fbff;font-family:var(--font-ui-ja,"Noto Sans JP",sans-serif);transform:translateY(-10px);opacity:0;pointer-events:none;transition:opacity .18s ease,transform .18s ease}.mmm-save-popup.open{opacity:1;transform:translateY(0);pointer-events:auto}.mmm-save-popup-kicker{font-size:10px;font-weight:1000;letter-spacing:.15em;color:#7df2ff}.mmm-save-popup-title{margin-top:4px;font-size:15px;font-weight:1000;line-height:1.35}.mmm-save-popup-sub{margin-top:5px;color:#a8b5c6;font-size:12px;line-height:1.55;word-break:break-word}.mmm-save-popup-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}.mmm-save-popup-actions button{min-height:30px;padding:6px 10px;border:1px solid rgba(132,145,164,.24);border-radius:10px;background:rgba(255,255,255,.04);color:#f7fbff;font-size:11px;font-weight:800;cursor:pointer}.mmm-save-popup-actions button.primary{border-color:rgba(56,230,255,.48);background:linear-gradient(180deg,rgba(28,90,108,.92),rgba(10,18,26,.98));color:#dffaff}@media (max-width:720px){.mmm-restore-sheet{left:10px;right:10px;top:10px;bottom:10px;width:auto;padding:13px;border-radius:18px}.mmm-restore-head{flex-direction:column}.mmm-restore-head-actions{width:100%;justify-content:flex-start}.mmm-restore-card{grid-template-columns:auto 1fr}.mmm-restore-card-actions{grid-column:1/-1;flex-direction:row;flex-wrap:wrap}.mmm-restore-btn{font-size:11px;padding:7px 10px}.mmm-node-preview-chip{max-width:140px}.mmm-save-popup{right:10px;top:10px;width:calc(100vw - 20px)}}
-#mmm-restore-layer,
-#mmm-restore-layer .mmm-restore-sheet,
-#mmm-restore-layer .mmm-restore-card,
-#mmm-restore-layer .mmm-restore-actions,
-#mmm-restore-layer .mmm-node-preview,
-#mmm-restore-layer label,
-#mmm-restore-layer button{
-  -webkit-user-select:none;
-  user-select:none;
-}
-#mmm-restore-layer,
-#mmm-restore-layer *,
-#mmm-restore-layer .mmm-restore-sheet,
-#mmm-restore-layer .mmm-restore-card,
-#mmm-restore-layer .mmm-restore-actions,
-#mmm-restore-layer .mmm-node-preview,
-#mmm-restore-layer label,
-#mmm-restore-layer button{
-  -webkit-user-select:none !important;
-  user-select:none !important;
-  -webkit-touch-callout:none !important;
-}
-#mmm-restore-layer::selection,
-#mmm-restore-layer *::selection{
-  background:transparent !important;
-  color:inherit !important;
-}
-#mmm-restore-layer input,
-#mmm-restore-layer textarea,
-#mmm-restore-layer select,
-#mmm-restore-layer [contenteditable="true"],
-#mmm-restore-layer [contenteditable=""]{
-  -webkit-user-select:text !important;
-  user-select:text !important;
-  -webkit-touch-callout:default !important;
-}
-#mmm-restore-layer input::selection,
-#mmm-restore-layer textarea::selection,
-#mmm-restore-layer select::selection,
-#mmm-restore-layer [contenteditable="true"]::selection,
-#mmm-restore-layer [contenteditable=""]::selection{
-  background:rgba(18,198,255,.32) !important;
-  color:inherit !important;
-}
-
-</style>
+.mmm-hidden-file{display:none!important}</style>
 <script id="patch-v1-9-30-save-restore-library">
 (function(){
 'use strict';
@@ -6820,10 +6785,12 @@ const LAST_SAVE_KEY='mindmap_save_restore_last_saved_v1';
 const AUTOSAVE_KEY='mindmap_autosave_v2';
 const CLEANUP_AGE_MS=14*24*60*60*1000;
 const SAMPLE_TITLES=new Set(['サンプル','サンプルマップ','sample','Sample']);
-let cleanupMode=false;
-let cleanupPreviewIds=[];
 let selectedDeleteIds=new Set();
 let lastSelectedId=null;
+let selecting=false;
+let removed=null;
+let removedTimer=0;
+let thumbWatcher=null;
 let savePopupTimer=null;
 function canUseStorage(){try{localStorage.setItem('__mmm_sr_test__','1');localStorage.removeItem('__mmm_sr_test__');return true;}catch(_){return false;}}
 function now(){return Date.now();}
@@ -6881,31 +6848,194 @@ if(parsed&&(parsed.bundleType==='mmm-save-restore-library'||parsed.schemaVersion
 if(parsed&&parsed.data&&(parsed.data.nodes||parsed.data.edges))parsed=parsed.data;if(!parsed||!Array.isArray(parsed.nodes)||!Array.isArray(parsed.edges))throw new Error('nodes / edges が見つかりません');return {schemaVersion:parsed.schemaVersion||'1.0',meta:parsed.meta||{},nodes:parsed.nodes,edges:parsed.edges,nid:parsed.nid};}
 function downloadJsonFile(fileName,payload){const safe=sanitizeName(String(fileName||'mmm-export').replace(/\.json$/i,''))+'.json';const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=safe;document.body.appendChild(a);a.click();setTimeout(()=>{try{URL.revokeObjectURL(url);a.remove();}catch(_){}},80);}
 function exportEntryPayload(entry){const data=normalizeEntryData(entry.data);data.meta=data.meta||{};data.meta.title=entry.mapTitle||data.meta.title||'無題マップ';return Object.assign({},data,{exportedFrom:'mmm-save-restore-library',exportedAt:now(),mapTitle:entry.mapTitle||data.meta.title||'無題マップ'});}
-function exportSelectedEntries(){pruneSelection();const ids=new Set(selectedDeleteIds);if(!ids.size){setPanelStatus('出力する保存データを選択してください。','warn');return;}const lib=readLib();const selected=(lib.items||[]).filter(x=>x&&ids.has(x.id));if(!selected.length){setPanelStatus('出力できる保存データがありません。','warn');return;}try{if(selected.length===1){const entry=selected[0];downloadJsonFile(entry.fileName||entry.mapTitle||'mmm-map',exportEntryPayload(entry));setPanelStatus(`1件をJSON出力しました：${entry.mapTitle||'無題マップ'}`,'ok');toast('保存データを出力しました','ok');return;}const ts=now();const payload={schemaVersion:'mmm-save-restore-bundle-v1',bundleType:'mmm-save-restore-library',exportedAt:ts,itemCount:selected.length,items:selected.map(entry=>({mapTitle:entry.mapTitle||'無題マップ',fileName:entry.fileName||`${sanitizeName(entry.mapTitle||'無題マップ')}.json`,sourceFileName:entry.sourceFileName||'',source:entry.source||'browser',origin:entry.origin||'browser',nodeCount:entry.nodeCount||nodeCountOf(entry.data),edgeCount:entry.edgeCount||0,updatedAt:entry.updatedAt||entry.savedAt||ts,loadedAt:entry.loadedAt||ts,savedAt:entry.savedAt||ts,originalUpdatedAt:entry.originalUpdatedAt||entry.updatedAt||0,data:normalizeEntryData(entry.data)}))};downloadJsonFile(`MMM保存棚_${yymmddhhmmss(ts)}`,payload);setPanelStatus(`選択した${selected.length}件をまとめてJSON出力しました。`,'ok');toast(`選択した${selected.length}件を出力しました`,'ok');}catch(err){setPanelStatus(`出力できませんでした。\n${err.message||err}`,'err');toast('出力できませんでした','warn');}}
+function exportEntries(list){const ids=new Set(list);if(!ids.size)return;const lib=readLib();const selected=(lib.items||[]).filter(x=>x&&ids.has(x.id));if(!selected.length){setPanelStatus('出力できる保存データがありません。','warn');return;}try{if(selected.length===1){const entry=selected[0];downloadJsonFile(entry.fileName||entry.mapTitle||'mmm-map',exportEntryPayload(entry));setPanelStatus(`1件をJSON出力しました：${entry.mapTitle||'無題マップ'}`,'ok');toast('保存データを出力しました','ok');return;}const ts=now();const payload={schemaVersion:'mmm-save-restore-bundle-v1',bundleType:'mmm-save-restore-library',exportedAt:ts,itemCount:selected.length,items:selected.map(entry=>({mapTitle:entry.mapTitle||'無題マップ',fileName:entry.fileName||`${sanitizeName(entry.mapTitle||'無題マップ')}.json`,sourceFileName:entry.sourceFileName||'',source:entry.source||'browser',origin:entry.origin||'browser',nodeCount:entry.nodeCount||nodeCountOf(entry.data),edgeCount:entry.edgeCount||0,updatedAt:entry.updatedAt||entry.savedAt||ts,loadedAt:entry.loadedAt||ts,savedAt:entry.savedAt||ts,originalUpdatedAt:entry.originalUpdatedAt||entry.updatedAt||0,data:normalizeEntryData(entry.data)}))};downloadJsonFile(`MMM保存棚_${yymmddhhmmss(ts)}`,payload);setPanelStatus(`選択した${selected.length}件をまとめてJSON出力しました。`,'ok');toast(`選択した${selected.length}件を出力しました`,'ok');}catch(err){setPanelStatus(`出力できませんでした。\n${err.message||err}`,'err');toast('出力できませんでした','warn');}}
 function importBundleFile(bundle,file){const ts=now();const lib=readLib();let added=0;let skipped=0;let renamed=0;(bundle.items||[]).forEach(raw=>{try{const d=normalizeEntryData(raw.data);let rawTitle=String(raw.mapTitle||deriveMapTitleFromData(d,file)||'無題マップ').trim()||'無題マップ';if(isProtectedSampleTitle(rawTitle)){skipped++;return;}let finalTitle=rawTitle;if(findSameTitleEntry(lib,finalTitle)){finalTitle=makeTimestampCopyTitle(finalTitle,lib);renamed++;}d.meta=d.meta||{};d.meta.title=finalTitle;if(Array.isArray(d.nodes)&&d.nodes[0]&&isProtectedSampleTitle(d.nodes[0].label)){d.nodes[0].label=finalTitle;}const entry={id:`browser_${ts}_${Math.random().toString(36).slice(2,8)}`,source:'browser',origin:'json',mapTitle:finalTitle,fileName:`${sanitizeName(finalTitle)}.json`,sourceFileName:file?.name||raw.sourceFileName||'',nodeCount:nodeCountOf(d),edgeCount:Array.isArray(d.edges)?d.edges.length:0,updatedAt:ts,loadedAt:ts,savedAt:ts,originalUpdatedAt:raw.originalUpdatedAt||raw.updatedAt||file?.lastModified||ts,data:normalizeEntryData(d)};lib.items.unshift(entry);added++;}catch(_){skipped++;}});if(!added)throw new Error('保存棚に追加できるマップがありませんでした');writeLib(lib);saveLastSaved(ts,`${added}件の保存棚バックアップ`);updateLastSavedChip();openPanel();renderList();let msg=`保存棚バックアップから${added}件を追加しました。`;if(renamed)msg+=` 同名${renamed}件は別名保存しました。`;if(skipped)msg+=` ${skipped}件はスキップしました。`;setPanelStatus(msg,'ok');toast(`${added}件を保存棚へ追加しました`,'ok');showSavePopup('保存棚バックアップを追加しました',`${added}件`,ts);}
 function importJsonFile(file){if(!file)return;const reader=new FileReader();reader.onload=async()=>{try{const d=parseFileJsonText(reader.result,file);if(d&&d.__mmmBundle){importBundleFile(d,file);return;}const ts=now();const originalUpdated=file.lastModified||ts;const rawTitle=deriveMapTitleFromData(d,file);if(isProtectedSampleTitle(rawTitle)){openPanel();setPanelStatus('サンプル名のJSONはブラウザ保存しません。マップ名を変更してから保存してください。','warn');toast('サンプル名のJSONは保存しません','warn');return;}window.saveMapQuietly?.();const decision=await chooseDuplicateSaveAction(rawTitle);if(!decision)return;const lib=readLib();const finalTitle=decision.title;d.meta=d.meta||{};d.meta.title=finalTitle;if(Array.isArray(d.nodes)&&d.nodes[0]&&isProtectedSampleTitle(d.nodes[0].label)){d.nodes[0].label=finalTitle;}const entry={id:decision.mode==='overwrite'?decision.replaceId:`browser_${ts}_${Math.random().toString(36).slice(2,8)}`,source:'browser',origin:'json',mapTitle:finalTitle,fileName:`${sanitizeName(finalTitle)}.json`,sourceFileName:file.name||'',nodeCount:nodeCountOf(d),edgeCount:Array.isArray(d.edges)?d.edges.length:0,updatedAt:ts,loadedAt:ts,savedAt:ts,originalUpdatedAt:originalUpdated,data:normalizeEntryData(d)};if(decision.mode==='overwrite'){lib.items=(lib.items||[]).filter(x=>x&&x.id!==decision.replaceId);lib.items.unshift(entry);}else{lib.items.unshift(entry);}writeLib(lib);saveLastSaved(ts,finalTitle);updateLastSavedChip();openPanel();renderList();if(decision.mode==='overwrite'&&window.currentMapEntryId?.()===decision.replaceId){restoreEntry(decision.replaceId);openPanel();}toast(decision.mode==='overwrite'?`置き換えました：${finalTitle}`:`一覧に追加しました：${finalTitle}`,'ok');}catch(err){openPanel();setPanelStatus(`読み込めませんでした：${file.name||'JSON'}\n${err.message||err}`,'err');toast('JSONを読み込めませんでした','warn');}};reader.onerror=()=>{openPanel();setPanelStatus(`読み込めませんでした：${file.name||'JSON'}`,'err');};reader.readAsText(file,'utf-8');}
 function restoreEntry(id){window.saveMapQuietly?.();const lib=readLib();const entry=(lib.items||[]).find(x=>x&&x.id===id);if(!entry)return;try{const data=preserveRestoreIdentity(normalizeEntryData(entry.data),entry);const mapTitle=String(entry.mapTitle||data.meta?.title||'無題').trim()||'無題';if(typeof replaceMapData==='function'){replaceMapData(data,{toastMessage:`復元しました：${mapTitle}`});applyRestoreIdentityAfterLoad(data,mapTitle);}else if(typeof restoreState==='function'){restoreState(data);applyRestoreIdentityAfterLoad(data,mapTitle);}window.bindMap?.(entry.id,entry.updatedAt);closePanel();toast(`開きました：${mapTitle}`,'ok');}catch(err){setPanelStatus(`復元できませんでした。
 ${err.message||err}`,'err');toast('復元できませんでした','warn');}}
-function deleteEntry(id){const lib=readLib();const entry=(lib.items||[]).find(x=>x&&x.id===id);if(!entry)return;if(!confirm(`削除しますか？\n${entry.mapTitle||'無題'}\n${entry.fileName||''}`))return;lib.items=lib.items.filter(x=>x&&x.id!==id);selectedDeleteIds.delete(id);writeLib(lib);renderList();setPanelStatus('復元候補を削除しました。','ok');}
-function getCleanupTargets(){const limit=now()-CLEANUP_AGE_MS;const lib=readLib();return (lib.items||[]).filter(x=>x&&x.source==='browser'&&Number(x.updatedAt||x.savedAt||0)>0&&Number(x.updatedAt||x.savedAt||0)<limit);}
-function openCleanupMode(){openPanel();cleanupMode=true;const lib=readLib();if(!lib.cleanupWarned){alert('整理では、14日以上更新のない「ブラウザ保存」データを候補として表示します。\n自動では削除しません。内容を確認してから「整理対象を削除」を押してください。');lib.cleanupWarned=true;try{writeLib(lib);}catch(_){}}
-cleanupPreviewIds=getCleanupTargets().map(x=>x.id);renderList();if(cleanupPreviewIds.length){setPanelStatus(`整理対象が${cleanupPreviewIds.length}件あります。内容を確認して「整理対象を削除」を押してください。`,'warn');}else{setPanelStatus('整理対象はありません。14日以上更新のないブラウザ保存データは見つかりませんでした。','ok');}}
-function deleteCleanupTargets(){const ids=new Set(cleanupPreviewIds.length?cleanupPreviewIds:getCleanupTargets().map(x=>x.id));if(!ids.size){setPanelStatus('整理対象はありません。','ok');return;}if(!confirm(`整理対象 ${ids.size}件を削除しますか？`))return;const lib=readLib();lib.items=(lib.items||[]).filter(x=>!ids.has(x.id));ids.forEach(id=>selectedDeleteIds.delete(id));writeLib(lib);cleanupPreviewIds=[];renderList();setPanelStatus(`整理対象を${ids.size}件削除しました。`,'ok');toast(`整理対象を${ids.size}件削除しました`,'ok');}
-function sourceLabel(x){return x.origin==='json'?'ブラウザ保存（JSON取込）':'ブラウザ保存';}
-function topNodePreview(data,limit=7){const nodeList=Array.isArray(data?.nodes)?data.nodes:[];const edgeList=Array.isArray(data?.edges)?data.edges:[];if(!nodeList.length)return [];const nodeMap=new Map(nodeList.map(n=>[String(n.id),n]));const parentMap={};const childMap={};edgeList.forEach(e=>{const from=String(e?.from||'');const to=String(e?.to||'');if(!from||!to||!nodeMap.has(from)||!nodeMap.has(to))return;if(parentMap[to]==null)parentMap[to]=from;(childMap[from]||(childMap[from]=[])).push(to);});const order=(a,b)=>{const na=nodeMap.get(String(a))||{};const nb=nodeMap.get(String(b))||{};return (Number(na.order||0)-Number(nb.order||0))||String(a).localeCompare(String(b),'ja');};const roots=nodeList.filter(n=>!parentMap[String(n.id)]).map(n=>String(n.id)).sort(order);const out=[];const seen=new Set();function add(id,kind){if(out.length>=limit)return;const n=nodeMap.get(String(id));const label=String(n?.label||'').trim();if(!label||seen.has(label))return;seen.add(label);out.push({label,kind});}
-roots.forEach(rootId=>{add(rootId,'root');(childMap[rootId]||[]).sort(order).forEach(childId=>add(childId,'child'));});if(out.length<Math.min(limit,nodeList.length)){nodeList.slice().sort((a,b)=>order(a.id,b.id)).forEach(n=>add(n.id,'child'));}return out.slice(0,limit);}
-function getCurrentItemIds(){return new Set((readLib().items||[]).filter(Boolean).map(x=>x.id));}
-function pruneSelection(){const valid=getCurrentItemIds();selectedDeleteIds=new Set([...selectedDeleteIds].filter(id=>valid.has(id)));}
-function updateSelectionUI(){pruneSelection();const count=selectedDeleteIds.size;const del=document.getElementById('mmm-selected-delete');if(del){del.disabled=count===0;del.textContent=count?`選択した${count}件を削除`:'選択した保存を削除';}const exp=document.getElementById('mmm-selected-export');if(exp){exp.disabled=count===0;exp.textContent=count?`選択した${count}件を出力`:'選択した保存を出力';}const all=document.getElementById('mmm-select-all');if(all){const items=(readLib().items||[]).filter(Boolean);const allSelected=items.length>0&&items.every(x=>selectedDeleteIds.has(x.id));all.textContent=allSelected?'選択解除':'全選択';}document.querySelectorAll('.mmm-restore-card').forEach(card=>card.classList.toggle('selected',selectedDeleteIds.has(card.dataset.id)));}
-function handleSelectEntryEvent(e){const id=e.target?.dataset?.id;if(!id)return;const items=(readLib().items||[]).filter(Boolean);const ordered=items.map(x=>x.id);const checked=!!e.target.checked;if(e.shiftKey&&lastSelectedId&&ordered.includes(lastSelectedId)&&ordered.includes(id)){const a=ordered.indexOf(lastSelectedId);const b=ordered.indexOf(id);const from=Math.min(a,b);const to=Math.max(a,b);for(let i=from;i<=to;i++){if(checked)selectedDeleteIds.add(ordered[i]);else selectedDeleteIds.delete(ordered[i]);}lastSelectedId=id;try{window.getSelection?.().removeAllRanges?.();}catch(_){}renderList();setPanelStatus(`範囲選択を更新しました（${selectedDeleteIds.size}件選択中）。`,'ok');return;}if(checked)selectedDeleteIds.add(id);else selectedDeleteIds.delete(id);lastSelectedId=id;try{window.getSelection?.().removeAllRanges?.();}catch(_){}updateSelectionUI();}
-function toggleSelectAll(){const items=(readLib().items||[]).filter(Boolean);if(!items.length)return;const allSelected=items.every(x=>selectedDeleteIds.has(x.id));if(allSelected)selectedDeleteIds.clear();else items.forEach(x=>selectedDeleteIds.add(x.id));renderList();setPanelStatus(allSelected?'選択を解除しました。':`全${items.length}件を選択しました。`,'ok');}
-function deleteSelectedEntries(){pruneSelection();const ids=new Set(selectedDeleteIds);if(!ids.size){setPanelStatus('削除する保存データを選択してください。','warn');return;}if(!confirm(`選択した ${ids.size}件を削除しますか？`))return;const lib=readLib();lib.items=(lib.items||[]).filter(x=>!ids.has(x.id));selectedDeleteIds.clear();lastSelectedId=null;writeLib(lib);renderList();setPanelStatus(`選択した${ids.size}件を削除しました。`,'ok');toast(`選択した${ids.size}件を削除しました`,'ok');}
-function renderList(){const list=document.getElementById('mmm-restore-list');if(!list)return;const lib=readLib();const items=(lib.items||[]).filter(Boolean);pruneSelection();const cleanupIds=new Set(cleanupMode?(cleanupPreviewIds.length?cleanupPreviewIds:getCleanupTargets().map(x=>x.id)):[]);const cleanupBtn=document.getElementById('mmm-cleanup-delete');if(cleanupBtn)cleanupBtn.style.display=cleanupMode?'inline-flex':'none';if(!items.length){list.innerHTML='<div class="mmm-restore-empty">保存済みマップはありません</div>';updateSelectionUI();return;}list.innerHTML=items.map(x=>{const id=escapeHtml(x.id);const title=escapeHtml(x.mapTitle||'無題マップ');const file=escapeHtml(x.origin==='json'&&x.sourceFileName?`${x.fileName||''}（元：${x.sourceFileName}）`:(x.fileName||''));const isCleanup=cleanupIds.has(x.id);const selected=selectedDeleteIds.has(x.id);const preview=topNodePreview(x.data).map(item=>`<span class="mmm-node-preview-chip ${item.kind==='root'?'root':'child'}">${escapeHtml(item.kind==='child'?'› '+item.label:item.label)}</span>`).join('');return `<article class="mmm-restore-card ${isCleanup?'cleanup-target':''} ${selected?'selected':''}" data-id="${id}"><label class="mmm-restore-select-cell" title="削除対象に選択"><input type="checkbox" data-mmm-action="select-entry" data-id="${id}" ${selected?'checked':''}></label><div><div class="mmm-restore-map-title">${title}</div><div class="mmm-restore-file">${file}</div><div class="mmm-restore-meta"><span class="mmm-restore-pill mmm-restore-source">${sourceLabel(x)}</span><span class="mmm-restore-pill">ノード ${Number(x.nodeCount||nodeCountOf(x.data))}件</span><span class="mmm-restore-pill">更新 ${fmt(x.updatedAt)}</span><span class="mmm-restore-pill">読込 ${fmt(x.loadedAt)}</span>${isCleanup?'<span class="mmm-restore-pill">整理対象</span>':''}</div>${preview?`<div class="mmm-node-preview">${preview}</div>`:''}</div><div class="mmm-restore-card-actions"><button class="mmm-restore-btn primary" type="button" data-mmm-action="restore" data-id="${id}">復元</button><button class="mmm-restore-btn danger" type="button" data-mmm-action="delete" data-id="${id}">削除</button></div></article>`;}).join('');updateSelectionUI();}
-function escapeHtml(v){return String(v??'').replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));}
-function setPanelStatus(msg,tone='warn'){const el=document.getElementById('mmm-restore-status');if(!el)return;el.hidden=!msg;el.textContent=msg;el.className='mmm-restore-status '+tone;}
-function ensureDom(){if(document.getElementById('mmm-restore-layer'))return;const input=document.createElement('input');input.id='mmm-json-file-input';input.className='mmm-hidden-file';input.type='file';input.accept='.json,application/json';document.body.appendChild(input);input.addEventListener('change',e=>{const file=e.target.files&&e.target.files[0];e.target.value='';if(file)importJsonFile(file);});const layer=document.createElement('div');layer.id='mmm-restore-layer';layer.innerHTML=`<div class="mmm-restore-backdrop" data-mmm-action="close"></div><section class="mmm-restore-sheet" role="dialog" aria-modal="true" aria-label="保存と復元"><div class="mmm-restore-head"><div><div class="mmm-restore-title">保存・復元</div></div><div class="mmm-restore-head-actions"><button class="mmm-restore-btn ghost" type="button" data-mmm-action="close">閉じる</button></div></div><div class="mmm-restore-actions"><button class="mmm-restore-btn primary" type="button" data-mmm-action="save">ブラウザに保存</button><button class="mmm-restore-btn" type="button" data-mmm-action="file">JSONを一覧に追加</button><button id="mmm-select-all" class="mmm-restore-btn ghost" type="button" data-mmm-action="select-all">全選択</button><button id="mmm-selected-export" class="mmm-restore-btn" type="button" data-mmm-action="selected-export" disabled>選択した保存を出力</button><button id="mmm-selected-delete" class="mmm-restore-btn danger" type="button" data-mmm-action="selected-delete" disabled>選択した保存を削除</button><button class="mmm-restore-btn warn" type="button" data-mmm-action="cleanup">整理対象を確認</button><button id="mmm-cleanup-delete" class="mmm-restore-btn danger" type="button" data-mmm-action="cleanup-delete" style="display:none">整理対象を削除</button></div><div id="mmm-restore-status" class="mmm-restore-status warn">復元候補を選んでください。</div><div id="mmm-restore-list" class="mmm-restore-list"></div></section>`;document.body.appendChild(layer);layer.addEventListener('click',e=>{const action=e.target?.dataset?.mmmAction;if(!action)return;if(action==='close')closePanel();if(action==='save')saveCurrentToBrowser();if(action==='file')document.getElementById('mmm-json-file-input')?.click();if(action==='select-all')toggleSelectAll();if(action==='selected-delete')deleteSelectedEntries();if(action==='selected-export')exportSelectedEntries();if(action==='cleanup')openCleanupMode();if(action==='cleanup-delete')deleteCleanupTargets();if(action==='restore')restoreEntry(e.target.dataset.id);if(action==='delete')deleteEntry(e.target.dataset.id);if(action==='select-entry'){handleSelectEntryEvent(e);}});const isRestoreEditableTarget=target=>!!target?.closest?.('input, textarea, select, [contenteditable="true"], [contenteditable=""]');const isRestoreNoSelectTarget=e=>!!e?.target?.closest?.('.mmm-restore-card')&&!isRestoreEditableTarget(e.target);let restoreShiftDown=false;let restoreNoSelectUntil=0;const clearRestoreTextSelection=()=>{try{const active=document.activeElement;if(active&&isRestoreEditableTarget(active))return;const sel=window.getSelection?.();if(sel&&sel.rangeCount)sel.removeAllRanges();}catch(_){}};const markRestoreNoSelect=()=>{restoreNoSelectUntil=Date.now()+650;clearRestoreTextSelection();};layer.addEventListener('mousedown',e=>{if((e.shiftKey||restoreShiftDown)&&isRestoreNoSelectTarget(e)){e.preventDefault();markRestoreNoSelect();}},true);layer.addEventListener('selectstart',e=>{if((e.shiftKey||restoreShiftDown)&&isRestoreNoSelectTarget(e)){e.preventDefault();markRestoreNoSelect();}},true);layer.addEventListener('mouseup',e=>{if((e.shiftKey||restoreShiftDown)&&isRestoreNoSelectTarget(e))markRestoreNoSelect();},true);document.addEventListener('keydown',e=>{if(e.key==='Shift')restoreShiftDown=true;if(e.key==='Escape'&&layer.classList.contains('open'))closePanel();},true);document.addEventListener('keyup',e=>{if(e.key==='Shift')restoreShiftDown=false;},true);document.addEventListener('selectionchange',()=>{if(layer.classList.contains('open')&&(restoreShiftDown||Date.now()<restoreNoSelectUntil))clearRestoreTextSelection();},true);}
-function openPanel(){window.saveMapQuietly?.();ensureDom();cleanupMode=false;document.getElementById('mmm-restore-layer')?.classList.add('open');renderList();setPanelStatus('','');}
-function closePanel(){document.getElementById('mmm-restore-layer')?.classList.remove('open');cleanupMode=false;cleanupPreviewIds=[];}
+// ---- 一覧画面 ----
+const shelf=()=>document.getElementById('map-shelf');
+const el=(tag,props={},...kids)=>{const n=Object.assign(document.createElement(tag),props);n.append(...kids.filter(Boolean));return n;};
+const act=(name,label,cls='')=>{const b=el('button',{type:'button',textContent:label,className:cls});b.dataset.act=name;return b;};
+const mapsInOrder=()=>(readLib().items||[]).filter(Boolean).sort((a,b)=>Number(b.updatedAt||0)-Number(a.updatedAt||0));
+function pruneSelection(){const valid=new Set(mapsInOrder().map(x=>x.id));selectedDeleteIds=new Set([...selectedDeleteIds].filter(id=>valid.has(id)));}
+function setPanelStatus(msg,tone='warn'){const n=document.getElementById('shelf-note');if(!n)return;const show=msg&&tone!=='ok';n.hidden=!show;n.textContent=show?msg:'';n.classList.toggle('err',tone==='err');}
+function renderHead(){
+const root=shelf();if(!root)return;
+const count=selectedDeleteIds.size,total=mapsInOrder().length;
+const head=root.querySelector('header');
+root.classList.toggle('selecting',selecting);
+if(selecting){
+const out=act('export','JSONで書き出す'),del=act('delete','削除','danger');
+out.disabled=del.disabled=!count;
+head.replaceChildren(el('h2',{textContent:count?`${count}件を選択中`:'マップを選択'}),act('all',count&&count===total?'選択を外す':'すべて選択','quiet'),el('i'),out,del,act('select-end','完了','quiet'));
+}else{
+const more=el('details',{className:'shelf-more'},el('summary',{textContent:'…'}),el('div',{},act('file','JSONを追加'),act('old','古いマップを選ぶ')));
+more.firstChild.setAttribute('aria-label','その他の操作');
+const pick=act('select','選択','quiet');pick.disabled=!total;
+head.replaceChildren(el('h2',{textContent:'マップ一覧'}),el('small',{textContent:total?`${total}件`:''}),el('i'),pick,more,act('new','新規','main'),act('close','閉じる','quiet'));
+}
+}
+function card(x,currentId){
+const title=x.mapTitle||'無題のマップ';
+const on=selectedDeleteIds.has(x.id);
+const name=el('strong',{textContent:title,title});
+const info=el('span',{textContent:`${whenLabel(x.updatedAt)}　${Number(x.nodeCount||nodeCountOf(x.data))}件`});
+const open=el('button',{type:'button',className:'shelf-open'},el('div',{className:'shelf-thumb'}),name,info);
+open.dataset.act='open';
+const box=el('article',{className:'shelf-card'},open);
+box.dataset.id=x.id;
+if(x.id===currentId){box.classList.add('current');open.append(el('em',{textContent:'開いています'}));}
+if(selecting){open.setAttribute('aria-pressed',String(on));box.classList.toggle('on',on);box.append(el('i',{className:'shelf-check'}));}
+else{
+const more=el('details',{className:'shelf-more'},el('summary',{textContent:'…'}),el('div',{},act('export-one','JSONで書き出す'),act('delete-one','削除','danger')));
+more.firstChild.setAttribute('aria-label',`${title}の操作`);
+box.append(more);
+}
+return box;
+}
+function renderList(){
+const root=shelf();if(!root||!root.classList.contains('open'))return;
+pruneSelection();
+const items=mapsInOrder(),byId=new Map(items.map(x=>[x.id,x]));
+if(!items.length)selecting=false;
+renderHead();
+const grid=root.querySelector('.shelf-grid');
+const old=new Map([...grid.querySelectorAll('.shelf-card')].map(c=>[c.dataset.id+c.dataset.at,c.querySelector('.shelf-thumb svg')]));
+thumbWatcher?.disconnect();
+// 縮小図は、見える位置に来たものから描く
+thumbWatcher=new IntersectionObserver(list=>list.forEach(e=>{
+if(!e.isIntersecting)return;
+thumbWatcher.unobserve(e.target);
+const x=byId.get(e.target.closest('.shelf-card').dataset.id);
+const svg=x&&thumbOf(x.data);
+if(svg)e.target.replaceChildren(svg);
+}),{root:root.querySelector('.shelf-body'),rootMargin:'300px'});
+const currentId=window.currentMapEntryId?.();
+grid.replaceChildren(...(items.length?items.map(x=>{
+const c=card(x,currentId);c.dataset.at=x.updatedAt;
+const t=c.querySelector('.shelf-thumb'),svg=old.get(x.id+x.updatedAt);
+if(svg)t.append(svg);else thumbWatcher.observe(t);
+return c;
+}):[el('p',{className:'shelf-empty',textContent:'マップはまだありません'})]));
+}
+function toggleSelect(id,range){
+const order=mapsInOrder().map(x=>x.id);
+const on=!selectedDeleteIds.has(id);
+const a=order.indexOf(lastSelectedId),b=order.indexOf(id);
+(range&&a>=0?order.slice(Math.min(a,b),Math.max(a,b)+1):[id]).forEach(k=>on?selectedDeleteIds.add(k):selectedDeleteIds.delete(k));
+lastSelectedId=id;
+shelf().querySelectorAll('.shelf-card').forEach(c=>{const v=selectedDeleteIds.has(c.dataset.id);c.classList.toggle('on',v);c.querySelector('.shelf-open').setAttribute('aria-pressed',String(v));});
+renderHead();
+}
+function setSelecting(on,ids=[]){selecting=on;selectedDeleteIds=new Set(ids);lastSelectedId=null;renderList();}
+function showRemoved(){
+const bar=document.getElementById('shelf-undo');if(!bar)return;
+clearTimeout(removedTimer);
+bar.hidden=!removed;
+if(!removed)return;
+const n=removed.length;
+bar.replaceChildren(el('span',{textContent:n===1?`「${removed[0].mapTitle||'無題のマップ'}」を削除しました`:`${n}件を削除しました`}),act('undo','元に戻す'));
+removedTimer=setTimeout(()=>{removed=null;showRemoved();},8000);
+}
+function removeEntries(list){
+const ids=new Set(list);const lib=readLib();
+const gone=lib.items.filter(x=>x&&ids.has(x.id));if(!gone.length)return;
+lib.items=lib.items.filter(x=>x&&!ids.has(x.id));
+try{writeLib(lib);}catch(_){toast('削除できませんでした','warn');return;}
+removed=gone;selecting=false;selectedDeleteIds.clear();
+renderList();showRemoved();
+shelf().querySelector('#shelf-undo button')?.focus({preventScroll:true});
+}
+function undoRemove(){
+if(!removed)return;
+const lib=readLib();const have=new Set(lib.items.map(x=>x.id));
+lib.items=[...lib.items,...removed.filter(x=>!have.has(x.id))].sort((a,b)=>Number(b.updatedAt||0)-Number(a.updatedAt||0));
+try{writeLib(lib);}catch(_){toast('元に戻せませんでした','warn');return;}
+removed=null;renderList();showRemoved();
+}
+function openCleanupMode(){
+openPanel();
+const limit=now()-CLEANUP_AGE_MS;
+const old=mapsInOrder().filter(x=>Number(x.updatedAt||x.savedAt||0)>0&&Number(x.updatedAt||x.savedAt||0)<limit).map(x=>x.id);
+if(!old.length){toast('14日以上前のマップはありません');return;}
+setSelecting(true,old);
+setPanelStatus('14日以上更新していないマップを選んでいます');
+}
+// 開いていたマップを一覧から消したら、画面にも残さない
+function leaveRemovedMap(){
+if(!openedId||window.currentMapEntryId?.()!==openedId||readLib().items.some(x=>x.id===openedId))return false;
+startNewMap({keep:false});return true;
+}
+let openedId='';
+function onShelfClick(e){
+const root=shelf();
+const b=e.target.closest('[data-act]');
+root.querySelectorAll('details[open]').forEach(d=>{if(!d.contains(e.target)||b)d.open=false;});
+const id=e.target.closest('.shelf-card')?.dataset.id;
+switch(b?.dataset.act){
+case 'open':
+if(selecting)toggleSelect(id,e.shiftKey);
+else if(id===window.currentMapEntryId?.())closePanel();
+else restoreEntry(id);
+break;
+case 'export-one':exportEntries([id]);break;
+case 'delete-one':removeEntries([id]);break;
+case 'export':exportEntries(selectedDeleteIds);break;
+case 'delete':removeEntries(selectedDeleteIds);break;
+case 'undo':undoRemove();break;
+case 'select':setSelecting(true);break;
+case 'select-end':setPanelStatus('');setSelecting(false);break;
+case 'all':{const all=mapsInOrder().map(x=>x.id);setSelecting(true,selectedDeleteIds.size===all.length?[]:all);break;}
+case 'file':document.getElementById('mmm-json-file-input')?.click();break;
+case 'old':openCleanupMode();break;
+case 'new':if(!closePanel())openNewMap();break;
+case 'close':closePanel();break;
+}
+}
+// 一覧を開いている間は、後ろのマップにキー操作を渡さない
+function holdKeys(e){
+const root=shelf();
+if(!root?.classList.contains('open')||document.querySelector('dialog[open]'))return;
+e.stopImmediatePropagation();
+if(e.type!=='keydown'||e.key!=='Escape')return;
+e.preventDefault();
+const d=root.querySelector('details[open]');
+if(d){d.open=false;d.firstElementChild.focus();}
+else if(selecting){setPanelStatus('');setSelecting(false);}
+else closePanel();
+}
+function ensureDom(){
+if(shelf())return;
+const input=el('input',{id:'mmm-json-file-input',className:'mmm-hidden-file',type:'file',accept:'.json,application/json'});
+input.addEventListener('change',e=>{const file=e.target.files&&e.target.files[0];e.target.value='';if(file)importJsonFile(file);});
+const root=el('section',{id:'map-shelf'},el('header'),el('div',{className:'shelf-body'},el('p',{id:'shelf-note',hidden:true}),el('div',{className:'shelf-grid'})),el('div',{id:'shelf-undo',hidden:true}));
+root.setAttribute('role','dialog');root.setAttribute('aria-modal','true');root.setAttribute('aria-label','マップ一覧');
+root.querySelector('#shelf-undo').setAttribute('role','status');
+root.addEventListener('click',onShelfClick);
+document.body.append(input,root);
+['keydown','keyup','keypress','paste','copy','cut'].forEach(t=>window.addEventListener(t,holdKeys,true));
+}
+function setBehindInert(on){['tb','main'].forEach(id=>{const n=document.getElementById(id);if(n)n.inert=on;});}
+function openPanel(){
+const already=shelf()?.classList.contains('open');
+if(!already)window.saveMapQuietly?.();
+ensureDom();
+selecting=false;selectedDeleteIds.clear();
+if(!already){openedId=window.currentMapEntryId?.()||'';if(!readLib().items.some(x=>x.id===openedId))openedId='';removed=null;showRemoved();}
+if(!already)shelf().querySelector('.shelf-grid').replaceChildren();
+shelf().classList.add('open');setBehindInert(true);
+setPanelStatus('');renderList();
+if(!already){shelf().querySelector('.shelf-body').scrollTop=0;(shelf().querySelector('.shelf-open')||shelf().querySelector('[data-act=new]')).focus({preventScroll:true});}
+}
+function closePanel(){
+const root=shelf();if(!root?.classList.contains('open'))return false;
+root.classList.remove('open');setBehindInert(false);
+selecting=false;removed=null;showRemoved();thumbWatcher?.disconnect();
+const left=leaveRemovedMap();
+if(!left)focusCanvasForShortcuts();
+return left;
+}
 function ensureToolbar(){const tb=document.getElementById('tb');if(!tb||document.getElementById('mmm-browser-save'))return;const group=document.createElement('div');group.className='tb-group tb-save-restore-group';group.innerHTML=`<span class="tb-label" data-en="SAVE">保存・復元</span><div class="tb-row"><button id="mmm-browser-save" class="primary-action" type="button">ブラウザに保存</button><button id="mmm-restore-open" type="button">保存済み一覧</button><button id="mmm-json-load" type="button">JSONを一覧に追加</button><button id="mmm-cleanup-open" type="button">整理</button></div><span id="mmm-last-saved-chip" class="mmm-restore-lastsave"></span>`;tb.appendChild(group);document.getElementById('mmm-browser-save')?.addEventListener('click',saveCurrentToBrowser);document.getElementById('mmm-restore-open')?.addEventListener('click',openPanel);document.getElementById('mmm-json-load')?.addEventListener('click',()=>{ensureDom();document.getElementById('mmm-json-file-input')?.click();});document.getElementById('mmm-cleanup-open')?.addEventListener('click',openCleanupMode);updateLastSavedChip();}
 function blockProtectedAutosavePayload(value){try{const p=JSON.parse(String(value||''));if((p?.state?.nodes?.length||0)>1)return false;const title=String(p?.mapTitle||p?.state?.meta?.title||'').trim();const first=String(p?.state?.nodes?.[0]?.label||'').trim();if(isProtectedSampleTitle(title)||(!title&&isProtectedSampleTitle(first))){return true;}return false;}catch(_){return false;}}
 function installAutosaveGuard(){try{const proto=Storage&&Storage.prototype;if(!proto||proto.__mmmSampleAutosaveGuard)return;const original=proto.setItem;Object.defineProperty(proto,'__mmmSampleAutosaveGuard',{value:true});proto.setItem=function(key,value){if(String(key)===AUTOSAVE_KEY&&blockProtectedAutosavePayload(value)){return undefined;}return original.apply(this,arguments);};const raw=localStorage.getItem(AUTOSAVE_KEY);if(raw&&blockProtectedAutosavePayload(raw))localStorage.removeItem(AUTOSAVE_KEY);}catch(_){} }
@@ -8617,6 +8747,53 @@ html[data-theme="dark"] #resume-dialog .resume-last b{background:#f1ecdf;color:#
 html[data-theme="dark"] #resume-dialog :is(h3,li span,.resume-last span){color:#b8b09d}
 html[data-theme="dark"] #resume-dialog li button{background:none;border-color:transparent}
 html[data-theme="dark"] #resume-dialog li button:hover{background:#33312b}
+#map-shelf{position:fixed;inset:0;z-index:6200;display:none;flex-direction:column;background:var(--c-paper);color:var(--c-ink);font-family:var(--font-ui-ja)}
+#map-shelf.open{display:flex}
+#map-shelf [hidden]{display:none !important}
+#map-shelf header{display:flex;align-items:center;gap:8px;min-height:72px;box-sizing:border-box;padding:12px max(24px,calc((100vw - 1200px)/2))}
+#map-shelf h2{margin:0;font-size:22px;line-height:32px;font-weight:700;white-space:nowrap}
+#map-shelf header small{align-self:center;margin-left:4px;font-size:13px;color:var(--c-sub);white-space:nowrap}
+#map-shelf header>i{flex:1}
+#map-shelf button,#map-shelf summary{box-sizing:border-box;font:500 14px/1 var(--font-ui-ja);color:var(--c-ink);cursor:pointer;-webkit-user-select:none;user-select:none}
+#map-shelf header>button,#shelf-undo button{min-height:40px;padding:0 16px;border:1px solid var(--c-line);border-radius:4px;background:var(--c-card);white-space:nowrap}
+#map-shelf header>button.quiet{border-color:transparent;background:none;padding:0 12px}
+#map-shelf header>button.main{margin:0 8px;padding:0 24px;border-color:var(--c-on);background:var(--c-on);color:var(--c-on-ink)}
+#map-shelf header>button:hover,#map-shelf summary:hover{background:var(--c-hover)}
+#map-shelf header>button.main:hover{background:var(--c-on);opacity:.86}
+#map-shelf button.danger{color:var(--c-danger)}
+#map-shelf button:disabled{opacity:.4;cursor:default}
+#map-shelf :is(button,summary):focus-visible{outline:2px solid #a8481c;outline-offset:2px}
+#map-shelf .shelf-body{flex:1;min-height:0;overflow:auto;padding:4px max(24px,calc((100vw - 1200px)/2)) 96px}
+#shelf-note{margin:0 0 16px;font-size:14px;line-height:24px;color:var(--c-sub);white-space:pre-line}
+#shelf-note.err{color:var(--c-danger)}
+.shelf-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(256px,1fr));gap:24px}
+.shelf-card{position:relative;min-width:0}
+#map-shelf .shelf-open{display:block;width:100%;padding:0 0 14px;border:1px solid var(--c-line);border-radius:6px;background:var(--c-card);text-align:left;overflow:hidden}
+#map-shelf .shelf-open:hover{border-color:var(--c-sub);box-shadow:0 4px 12px rgba(60,45,15,.12)}
+.shelf-thumb{height:144px;margin-bottom:12px;border-bottom:1px solid var(--c-line);background:color-mix(in srgb,var(--c-paper) 70%,var(--c-hover))}
+.shelf-thumb svg{display:block;width:100%;height:100%;pointer-events:none}
+.shelf-open strong{display:block;padding:0 56px 0 16px;font-size:16px;line-height:24px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.shelf-open span{display:block;padding:0 56px 0 16px;font-size:13px;line-height:20px;font-weight:400;color:var(--c-sub)}
+.shelf-open em{position:absolute;top:10px;left:10px;padding:0 8px;border-radius:4px;background:var(--c-on);color:var(--c-on-ink);font:500 12px/24px var(--font-ui-ja)}
+#map-shelf .shelf-card.current .shelf-open{border-color:var(--c-on)}
+.shelf-more{position:relative}
+.shelf-card .shelf-more{position:absolute;right:8px;bottom:14px}
+#map-shelf .shelf-more summary{display:grid;place-items:center;width:40px;height:40px;border-radius:4px;list-style:none;font-size:18px;font-weight:700;color:var(--c-sub)}
+.shelf-more summary::-webkit-details-marker{display:none}
+.shelf-more>div{position:absolute;right:0;top:calc(100% + 4px);z-index:2;min-width:176px;padding:4px;border:1px solid var(--c-line);border-radius:6px;background:var(--c-card);box-shadow:0 6px 18px rgba(60,45,15,.16)}
+.shelf-card .shelf-more>div{top:auto;bottom:calc(100% + 4px)}
+#map-shelf .shelf-more>div button{display:block;width:100%;min-height:40px;padding:0 12px;border:0;border-radius:4px;background:none;text-align:left;white-space:nowrap}
+#map-shelf .shelf-more>div button:hover{background:var(--c-hover)}
+.shelf-check{position:absolute;top:10px;right:10px;width:24px;height:24px;box-sizing:border-box;border:2px solid var(--c-sub);border-radius:4px;background:var(--c-card);pointer-events:none}
+.shelf-card.on .shelf-check{border-color:var(--c-on);background:var(--c-on)}
+.shelf-card.on .shelf-check::after{content:'';position:absolute;left:6px;top:1px;width:6px;height:12px;border:solid var(--c-on-ink);border-width:0 2px 2px 0;transform:rotate(45deg)}
+#map-shelf .shelf-card.on .shelf-open{border-color:var(--c-on);box-shadow:0 0 0 1px var(--c-on)}
+.shelf-empty{grid-column:1/-1;margin:96px 0;text-align:center;font-size:16px;color:var(--c-sub)}
+#shelf-undo{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);display:flex;align-items:center;gap:16px;max-width:calc(100vw - 32px);box-sizing:border-box;padding:8px 8px 8px 20px;border-radius:6px;background:var(--c-on);color:var(--c-on-ink);font-size:14px;box-shadow:0 6px 18px rgba(60,45,15,.24)}
+#shelf-undo span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#map-shelf #shelf-undo button{background:var(--c-card);border-color:var(--c-card)}
+#toast{z-index:6300 !important}
+@media (max-width:760px){#map-shelf header{flex-wrap:wrap;gap:4px;padding:8px 16px}#map-shelf h2{font-size:18px}#map-shelf header>button{padding:0 10px}#map-shelf header>button.quiet{padding:0 8px}#map-shelf header>button.main{margin:0;padding:0 14px}#map-shelf .shelf-body{padding:4px 16px 96px}.shelf-grid{gap:16px}}
 #save-as-dialog input{display:block;width:100%;box-sizing:border-box;height:40px;margin:0 0 24px;padding:0 12px;border:1px solid #d9cfba;border-radius:4px;background:#fff;color:#2b2a27;font:400 16px/1.5 var(--font-ui-ja)}
 #save-as-dialog input:focus-visible{outline:2px solid #a8481c;outline-offset:1px}
 html[data-theme="dark"] #save-as-dialog input{background:#1c1b18;border-color:#5a5547;color:#f1ecdf}
@@ -8778,7 +8955,7 @@ $('b-color-branch').textContent='枝で色分け';
 $('mmm-browser-save').textContent='保存';
 $('mmm-restore-open').textContent='一覧';
 $('mmm-json-load').textContent='JSONを一覧に追加';
-$('mmm-cleanup-open').textContent='古い保存を整理';
+$('mmm-cleanup-open').textContent='古いマップを選ぶ';
 const bg=$('png-bg-mode');
 bg.innerHTML='<option value="grid">方眼</option><option value="black">無地</option><option value="transparent">透明</option>';
 const savedBg=localStorage.getItem('mindmap_png_bg_mode');
