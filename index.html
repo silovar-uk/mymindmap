@@ -419,6 +419,13 @@ return false;
 function stripLineBreaks(value){
 return String(value==null?'':value).split('\r').join('').split('\n').join('');
 }
+// 箱の背景色（Ctrl+Bで順に切り替え）。色なしは白
+const TONES={
+kaki:{paper:{fill:'#f6dcc8',selected:'#f2cfb5',ink:'#2b2a27',sub:'#66523f',done:'#69574a',edge:'#b07a52'},dark:{fill:'#4a3427',selected:'#573e2f',ink:'#f8e9dd',sub:'#d6bba6',done:'#bfa592',edge:'#c08f6c'}},
+ai:{paper:{fill:'#2f4858',selected:'#38576a',ink:'#fffdf8',sub:'#cfdae0',done:'#b9c7cf',edge:'#2f4858'},dark:{fill:'#2f5d76',selected:'#386b87',ink:'#ffffff',sub:'#d3e1e9',done:'#bccfd9',edge:'#7fa9bf'}},
+wakaba:{paper:{fill:'#dce7d2',selected:'#cddcc0',ink:'#2b2a27',sub:'#4f5d45',done:'#56624d',edge:'#7a9466'},dark:{fill:'#2f3f2b',selected:'#3a4d35',ink:'#e9f2e3',sub:'#bccbb2',done:'#a5b59b',edge:'#8aa677'}}
+};
+const TONE_ORDER=[undefined,...Object.keys(TONES)];
 function normalizeNode(n){
 const label=(n.label||'新規案件').trim() || '新規案件';
 const subtext=stripLineBreaks(n.subtext||'').trim();
@@ -442,7 +449,8 @@ relatedUrl,
 createdAt:Number.isFinite(n.createdAt)?n.createdAt:null,
 w:n.w||NODE_W_MIN,
 h:n.h||NODE_H_MIN,
-color:hexToRgbSafe(n.color?.fill||'') ? {...n.color} : {...PRESETS[0]}
+color:hexToRgbSafe(n.color?.fill||'') ? {...n.color} : {...PRESETS[0]},
+tone:TONES[n.tone] ? n.tone : undefined
 };
 }
 function pad2(num){ return String(num).padStart(2,'0'); }
@@ -1375,7 +1383,8 @@ favorite:!!node.favorite,
 createdAt:Number.isFinite(node.createdAt)?node.createdAt:null,
 x:Math.round((node.x-baseX)*100)/100,
 y:Math.round((node.y-baseY)*100)/100,
-color:{...(node.color||PRESETS[0])}
+color:{...(node.color||PRESETS[0])},
+tone:node.tone
 }));
 if(!subtreeNodes.length) return null;
 const subtreeEdges=edges
@@ -1451,7 +1460,8 @@ order:isRoot ? getNextOutlineOrder(parentId||null) : normalizeOrderValue(sourceN
 favorite:!!sourceNode.favorite,
 x:rootPosition.x + (Number(sourceNode.x)||0),
 y:rootPosition.y + (Number(sourceNode.y)||0),
-color:keepColor(sourceNode.color,{...PRESETS[index%PRESETS.length]})
+color:keepColor(sourceNode.color,{...PRESETS[index%PRESETS.length]}),
+tone:sourceNode.tone
 });
 nodes.push(normalized);
 });
@@ -1707,7 +1717,8 @@ fitMode:n.fitMode||'shrink',
 x:Number(n.x)||0,
 y:Number(n.y)||0,
 order:n.order,
-color:keepColor(n.color,PRESETS[i%PRESETS.length])
+color:keepColor(n.color,PRESETS[i%PRESETS.length]),
+tone:n.tone
 });
 });
 const consumeNodeRefCounters={};
@@ -2324,6 +2335,11 @@ function keepColor(color,fallback){
 return hexToRgbSafe(color?.fill||'') ? {...color} : {...fallback};
 }
 function resolvePaint(node){
+const base=basePaint(node);
+const tone=TONES[node.tone]?.[isPaper()?'paper':'dark'];
+return {...base,edge:base.line,rule:base.line,ctl:base.fill,...(tone ? {...tone,rule:tone.sub,lineOpacity:.75} : {})};
+}
+function basePaint(node){
 if(isPaper()) return {fill:'#fffdf8',selected:'#fbf3cf',ink:'#2b2a27',sub:'#665f54',done:'#6f6a60',line:inkFromColor(node.color),lineOpacity:.5,shadow:'#5a461e',shadowOpacity:.09};
 const c=ensureDarkThemeColor(node.color,{...PRESETS[0]});
 return {fill:c.fill,selected:c.fill,ink:c.text,sub:'#b4bdc9',done:'#8f98a5',line:c.stroke,lineOpacity:.75,shadow:'#000000',shadowOpacity:.25};
@@ -2508,13 +2524,14 @@ if(selected) g.classList.add('is-selected');
 }
 g.style.cursor='grab';
 svgEl('rect',{class:'node-shadow',x:left,y:top+1.5,width:n.w,height:n.h,rx:4,fill:p.shadow,'fill-opacity':p.shadowOpacity,'pointer-events':'none'},g);
-svgEl('rect',{class:'node-base',x:left,y:top,width:n.w,height:n.h,rx:4,fill:selected||linking?p.selected:p.fill,stroke:p.line,'stroke-opacity':selected||linking?1:p.lineOpacity,'stroke-width':selected||linking?(isPaper()?1.5:2.5):layout.depth===0?1.75:1},g);
+svgEl('rect',{class:'node-base',x:left,y:top,width:n.w,height:n.h,rx:4,fill:selected||linking?p.selected:p.fill,stroke:p.edge,'stroke-opacity':selected||linking?1:p.lineOpacity,'stroke-width':selected||linking?(isPaper()?1.5:2.5):layout.depth===0?1.75:1},g);
+if(n.tone && (selected||linking)) svgEl('rect',{class:'node-ring',x:left-3.5,y:top-3.5,width:n.w+7,height:n.h+7,rx:7,fill:'none',stroke:p.edge,'stroke-width':1.5,'pointer-events':'none'},g);
 const content=svgEl('g',{'clip-path':'none','pointer-events':'none','font-family':CARD_FONT},g);
 const x=left+NODE_INNER_PAD_X;
 const y=top+NODE_INNER_PAD_X;
 if(!layout.editing && !exportRendering && !share){
 svgEl('rect',{class:'node-text-hit',x:x-4,y,width:n.w-NODE_INNER_PAD_X*2+8,height:layout.rows*layout.row,fill:'rgba(0,0,0,0)','pointer-events':'all'},content);
-svgEl('path',{class:'node-rules',d:layout.titleLines.map((_,i)=>`M${x} ${y+(i+1)*layout.row-1.5}H${x+n.w-NODE_INNER_PAD_X*2}`).join(''),stroke:p.line,'stroke-width':1},content);
+svgEl('path',{class:'node-rules',d:layout.titleLines.map((_,i)=>`M${x} ${y+(i+1)*layout.row-1.5}H${x+n.w-NODE_INNER_PAD_X*2}`).join(''),stroke:p.rule,'stroke-width':1},content);
 }
 if(!layout.editing) layout.titleLines.forEach((line,i)=>{
 const t=svgEl('text',{class:'node-title',x,y:y+i*layout.row+layout.row/2+layout.fontSize*.36,'font-size':layout.fontSize,'font-weight':layout.weight,fill:done?p.done:p.ink},content);
@@ -2544,8 +2561,8 @@ if(done || !exportRendering){
 const c=svgEl('g',{'data-id':n.id,'data-action':'toggle-done',class:done?'node-ctl is-on':'node-ctl',transform:`translate(${ox} ${top+2})`},g);
 const inner=svgEl('g',{class:'node-ctl-in'},c);
 svgEl('rect',{x:-6,y:-4,width:26,height:24,fill:'rgba(0,0,0,0)'},inner);
-svgEl('rect',{x:0,y:0,width:16,height:16,rx:3,fill:done?p.line:p.fill,stroke:p.line,'stroke-width':1.2},inner);
-if(done) svgEl('path',{d:'M3.6 8.4L6.8 11.4L12.4 4.8',fill:'none',stroke:p.fill,'stroke-width':2,'stroke-linecap':'round','stroke-linejoin':'round'},inner);
+svgEl('rect',{x:0,y:0,width:16,height:16,rx:3,fill:done?p.line:p.ctl,stroke:p.line,'stroke-width':1.2},inner);
+if(done) svgEl('path',{d:'M3.6 8.4L6.8 11.4L12.4 4.8',fill:'none',stroke:p.ctl,'stroke-width':2,'stroke-linecap':'round','stroke-linejoin':'round'},inner);
 }
 if(hasVisibleChildren(n.id) && (n.collapsed || !exportRendering)){
 const count=n.collapsed ? String(getCollapsedDescendantCount(n.id)) : '';
@@ -2553,7 +2570,7 @@ const c=svgEl('g',{'data-id':n.id,'data-action':'toggle-collapse',class:n.collap
 const inner=svgEl('g',{class:'node-ctl-in'},c);
 const wide=n.collapsed ? Math.max(20,count.length*8+20) : 18;
 svgEl('rect',{x:-12,y:-12,width:wide+6,height:24,fill:'rgba(0,0,0,0)'},inner);
-svgEl('rect',{x:-9,y:-9,width:wide,height:18,rx:9,fill:p.fill,stroke:p.line,'stroke-width':1.2},inner);
+svgEl('rect',{x:-9,y:-9,width:wide,height:18,rx:9,fill:p.ctl,stroke:p.line,'stroke-width':1.2},inner);
 svgEl('path',{d:n.collapsed?'M-3.5 0H3.5M0 -3.5V3.5':'M-3.5 0H3.5',stroke:p.line,'stroke-width':1.6,'stroke-linecap':'round'},inner);
 if(count){
 const t=svgEl('text',{x:6,y:4.2,'font-size':12,'font-weight':700,'font-family':CARD_FONT,fill:p.line},inner);
@@ -2733,7 +2750,7 @@ freshNodeId=null;
 const l=getCardLayout(n);
 inlineEl.style.width=(meta?.presentationMode?480:CARD_TEXT_MAX)+2+'px';
 inlineEl.style.font=`${l.weight} ${l.fontSize}px/${l.row}px ${CARD_FONT}`;
-inlineEl.style.color=resolvePaint(n).ink;
+tintInlineEditor(n);
 inlineEl.style.display='block';
 inlineEl.style.opacity='';
 inlineEl.style.pointerEvents='';
@@ -2744,6 +2761,26 @@ if(typed) return;
 inlineEl.focus({preventScroll:true});
 inlineEl.select();
 }
+function tintInlineEditor(n){
+const p=resolvePaint(n);
+inlineEl.style.color=p.ink;
+inlineEl.style.caretColor=n.tone==='ai' ? p.ink : '';
+}
+// 選んだ箱の背景色を次の色へ。複数なら、主に選んでいる箱に合わせてそろえる
+function cycleTone(step){
+const ids=inlineEdit ? [inlineEdit.id] : [...selectedNodeIds];
+const list=ids.map(nb).filter(Boolean);
+if(!list.length) return false;
+const lead=list.find(n=>n.id===activeNodeId) || list[0];
+const tone=TONE_ORDER[(TONE_ORDER.indexOf(lead.tone)+step+TONE_ORDER.length)%TONE_ORDER.length];
+// 書き始めたばかりの箱は、追加と色をまとめて1回で元に戻せるようにする
+if(!inlineEdit?.fresh) snapshot();
+list.forEach(n=>{ n.tone=tone; });
+if(inlineEdit) tintInlineEditor(lead);
+renderNow();
+return true;
+}
+const isToneKey=e=>(e.ctrlKey||e.metaKey) && !e.altKey && (e.key||'').toLowerCase()==='b';
 function sizeInlineEditor(){
 const row=meta?.presentationMode?36:GRID;
 inlineEl.style.height='0';
@@ -2839,7 +2876,8 @@ inlineEl.addEventListener('keydown',e=>{
 const id=inlineEdit?.id;
 if(!id) return;
 e.stopPropagation();
-if((e.ctrlKey||e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase()==='a'){
+if(isToneKey(e)){ e.preventDefault(); cycleTone(e.shiftKey?-1:1); }
+else if((e.ctrlKey||e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase()==='a'){
 // 1回目は文字を全部、続けてもう一度押すと全部のノードを選ぶ
 e.preventDefault();
 const all=inlineEl.value && inlineEl.selectionStart===0 && inlineEl.selectionEnd===inlineEl.value.length;
@@ -3360,6 +3398,7 @@ if(!node) return;
 snapshot();
 const copy=createStandaloneNode({label:node.label+' コピー',subtext:node.subtext,relatedUrl:getNodeRelatedUrl(node),status:node.status,fitMode:node.fitMode,favorite:false,color:{...node.color}});
 if(copy){
+copy.tone=node.tone;
 copy.x=node.x+Math.max(180,node.w+30);
 copy.y=node.y+30;
 draw();
@@ -4665,6 +4704,11 @@ if(/^(INPUT|TEXTAREA)$/.test(focusedField()?.tagName||'')) return;
 if((e.ctrlKey||e.metaKey)&&e.key==='z'&&!e.shiftKey){e.preventDefault();document.getElementById('b-undo').click();}
 if((e.ctrlKey||e.metaKey)&&(e.key==='y'||(e.key==='z'&&e.shiftKey))){e.preventDefault();document.getElementById('b-redo').click();}
 });
+document.addEventListener('keydown',e=>{
+if(!isToneKey(e) || /^(INPUT|TEXTAREA|SELECT)$/.test(focusedField()?.tagName||'') || canvasShortcutBlocked()) return;
+e.preventDefault();
+cycleTone(e.shiftKey?-1:1);
+});
 const pointerAt={x:-1,y:-1};
 window.addEventListener('pointermove',e=>{ pointerAt.x=e.clientX; pointerAt.y=e.clientY; },{capture:true,passive:true});
 document.addEventListener('keydown',e=>{
@@ -5010,7 +5054,7 @@ schemaVersion:'1.0',
 meta,
 nodes:exportNodes.map(n=>({
 id:n.id,label:n.label,subtext:n.subtext,relatedUrl:getNodeRelatedUrl(n)||undefined,status:n.status,collapsed:n.collapsed,fitMode:n.fitMode,order:n.order,favorite:!!n.favorite,createdAt:Number.isFinite(n.createdAt)?n.createdAt:null,
-x:Math.round(n.x),y:Math.round(n.y),color:n.color
+x:Math.round(n.x),y:Math.round(n.y),color:n.color,tone:n.tone
 })),
 edges:exportEdges.map(e=>({id:e.id,from:e.from,to:e.to,label:e.label}))
 };
@@ -5098,7 +5142,8 @@ k:n.collapsed ? 1 : undefined,
 w:n.fitMode==='wrap' ? 1 : undefined,
 f:n.favorite ? 1 : undefined,
 p:includeColors && presetIndex>=0 ? presetIndex : undefined,
-c:includeColors && presetIndex<0 ? n.color : undefined
+c:includeColors && presetIndex<0 ? n.color : undefined,
+t:n.tone
 });
 }),
 e:shareEdges.map(e=>e.label ? [e.from,e.to,e.label] : [e.from,e.to])
@@ -5133,7 +5178,8 @@ favorite:!!n.f,
 createdAt:null,
 x:Number.isFinite(n.x) ? n.x : 0,
 y:Number.isFinite(n.y) ? n.y : 0,
-color:Number.isInteger(n.p) && PRESETS[n.p] ? PRESETS[n.p] : (n.c || PRESETS[idx % PRESETS.length])
+color:Number.isInteger(n.p) && PRESETS[n.p] ? PRESETS[n.p] : (n.c || PRESETS[idx % PRESETS.length]),
+tone:n.t
 })),
 edges:(obj.e||[]).map((e,idx)=>({
 id:`e${idx+1}`,
@@ -7015,7 +7061,8 @@ r:n.status && n.status!=='none' ? n.status : undefined,
 o:n.order!==1 ? n.order : undefined,
 k:n.collapsed ? 1 : undefined,
 w:n.fitMode==='wrap' ? 1 : undefined,
-f:n.favorite ? 1 : undefined
+f:n.favorite ? 1 : undefined,
+t:n.tone
 })),
 e:(edges||[])
 .filter(e=>e && nodeIds.has(e.from) && nodeIds.has(e.to))
@@ -7050,7 +7097,8 @@ favorite:!!n.f,
 createdAt:null,
 x:0,
 y:0,
-color:(typeof PRESETS!=='undefined' && PRESETS[idx % PRESETS.length]) ? PRESETS[idx % PRESETS.length] : undefined
+color:(typeof PRESETS!=='undefined' && PRESETS[idx % PRESETS.length]) ? PRESETS[idx % PRESETS.length] : undefined,
+tone:n.t
 })),
 edges:(obj.e||[]).map((e,idx)=>({
 id:`e${idx+1}`,
