@@ -2,7 +2,7 @@
 
 </head><body><div id="app"><div id="tb"><div class="tb-group tb-group-title"><div class="tb-stack"><label class="tb-label" for="map-title">マップ名</label><input id="map-title" type="text" placeholder="例：春施策の整理"/></div></div><div class="tb-group tb-mode-group"><span class="tb-label" data-en="MODE">操作モード</span><div class="tb-row"><button id="b-sel" class="act">選ぶ</button><button id="b-edge">線をつなぐ</button></div></div><div class="tb-group tb-action-group"><span class="tb-label" data-en="ACTION">主な操作</span><div class="tb-row tb-row-main-actions"><button id="b-add" class="primary-action">＋ ノードを追加</button><select id="layout-mode" title="整え方を選ぶ" aria-label="整え方を選ぶ"><option value="radial">放射に広げる</option><option value="radial_half">右に広げる</option><option value="radial_fan">扇形に広げる</option><option value="horizontal">横に並べる</option><option value="vertical">縦に並べる</option><option value="outline">リストっぽく並べる</option></select><button id="b-auto" class="primary-action">整える</button><button id="b-expand-all">全部開く</button><button id="b-fit" style="display:none" aria-hidden="true" tabindex="-1">全体に戻す</button></div></div><div class="tb-group tb-primary-utility-group"><span class="tb-label" data-en="SAFE">戻す・表示</span><div class="tb-row"><button id="b-undo">戻す</button><button id="b-redo">やり直す</button><label class="tb-check" for="hide-done-toggle"><input id="hide-done-toggle" type="checkbox"><span>完了を表示</span></label><label class="tb-check" for="show-created-at-toggle"><input id="show-created-at-toggle" type="checkbox"><span id="show-created-at-label">追加時間を非表示</span></label><button id="b-branch-focus" class="secondary-action" aria-pressed="false">集中</button><label class="tb-check" for="presentation-toggle"><input id="presentation-toggle" type="checkbox"><span>共有表示</span></label><button id="b-more" class="secondary-action" aria-expanded="false">詳細を開く</button></div></div><div class="tb-group tb-secondary-group tb-advanced-group tb-layout-group"><span class="tb-label" data-en="LAYOUT">配置・書き出し</span><div class="tb-row"><button id="b-color-depth">ノードを色分け</button><button id="b-color-branch">線を色分け</button></div></div><div class="tb-group tb-secondary-group tb-advanced-group tb-export-group"><span class="tb-label" data-en="EXPORT">保存・補助</span><div class="tb-row"><button id="b-png">PNGで保存</button><button id="b-clear" class="danger-action">全部消す</button></div><div class="tb-row" style="display:none"><button id="b-io" class="secondary-action" aria-hidden="true" tabindex="-1">データ</button><button id="b-outline" class="secondary-action" aria-hidden="true" tabindex="-1" style="display:none"></button></div></div></div><div id="shared-url-banner" aria-live="polite"><div><div><strong>共有URLの内容を表示中</strong></div></div><div class="actions"><button id="b-shared-save" class="save-btn" type="button">この内容を今のマップとして保存</button><button id="b-shared-dismiss" class="dismiss-btn" type="button">あとで</button></div></div><div id="confirm-bar" style="display:none;align-items:center;gap:10px;padding:6px 14px;background:#fff3f3;border-bottom:1px solid #fca5a5;font-size:13px;color:#dc2626;flex-shrink:0">
 全部消しますか？ 今のマップは消えて、サンプル1件に戻ります。
-<button id="confirm-yes" style="font-size:12px;padding:3px 12px;border:1px solid #dc2626;border-radius:6px;background:#fee2e2;color:#dc2626;cursor:pointer">全部消す</button><button id="confirm-no" style="font-size:12px;padding:3px 12px;border:1px solid #ccc;border-radius:6px;background:transparent;cursor:pointer">キャンセル</button></div><div id="main"><div id="cw" tabindex="0"><svg id="sv" xmlns="http://www.w3.org/2000/svg"><defs><marker id="ar" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0L0,6L8,3z" fill="#6f7b8a"/></marker><marker id="ars" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0L0,6L8,3z" fill="#12c6ff"/></marker><filter id="nodeShadow" x="-30%" y="-30%" width="160%" height="180%"><feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#000000" flood-opacity=".18"/></filter><filter id="nodeGlow" x="-50%" y="-50%" width="220%" height="220%"><feDropShadow dx="0" dy="0" stdDeviation="6" flood-color="#12c6ff" flood-opacity=".14"/><feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="#000000" flood-opacity=".22"/></filter><filter id="nodeWarmGlow" x="-50%" y="-50%" width="220%" height="220%"><feDropShadow dx="0" dy="0" stdDeviation="6" flood-color="#ff6f2c" flood-opacity=".14"/><feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="#000000" flood-opacity=".22"/></filter><filter id="nodeSelectGlow" x="-60%" y="-60%" width="240%" height="240%"><feDropShadow dx="0" dy="0" stdDeviation="3.5" flood-color="#fff7ec" flood-opacity=".34"/><feDropShadow dx="0" dy="0" stdDeviation="8" flood-color="#ffb36f" flood-opacity=".16"/><feDropShadow dx="0" dy="8" stdDeviation="9" flood-color="#000000" flood-opacity=".22"/></filter><filter id="nodeDim" x="-20%" y="-20%" width="140%" height="140%"><feColorMatrix type="saturate" values="0.05"/><feComponentTransfer><feFuncR type="linear" slope="0.82" intercept="0.01"/><feFuncG type="linear" slope="0.82" intercept="0.01"/><feFuncB type="linear" slope="0.82" intercept="0.01"/><feFuncA type="linear" slope="0.72"/></feComponentTransfer></filter></defs><g id="GL" pointer-events="none"><defs><pattern id="grid-fine" patternUnits="userSpaceOnUse"><path fill="none"/></pattern><pattern id="grid-mid" patternUnits="userSpaceOnUse"><path fill="none"/></pattern></defs><rect id="grid-fine-rect" width="100%" height="100%" fill="url(#grid-fine)"/><rect width="100%" height="100%" fill="url(#grid-mid)"/></g><g id="EL"></g><g id="SL"></g><g id="NL"></g></svg><div id="cm"><div id="c-edit">詳細を編集</div><div id="c-child">子ノードを追加</div><div id="c-toggle">折りたたみ / 展開</div><div id="c-link">リンクを開く</div><div id="c-focus">この枝に集中</div><hr><div id="c-del" style="color:#dc2626" >消す</div></div><div id="ep" class="panel"><label>名前</label><input id="ep-lbl" type="text" autocomplete="off" spellcheck="false"/><label>補足</label><textarea id="ep-sub" placeholder="補足を入力"></textarea><label>関連URL</label><div class="ep-url-row"><input id="ep-url" type="url" autocomplete="off" spellcheck="false" placeholder="https://example.com"/><button id="ep-url-open" type="button">↗ 開く</button></div><label>状態</label><select id="ep-status"><option value="none">未完了</option><option value="done">完了</option></select><label>文字の表示</label><select id="ep-fitmode"><option value="shrink">小さくして表示</option><option value="wrap">折り返して表示</option></select><label>色</label><div class="swr" id="ep-sw"></div><div class="cr"><label style="margin:0;flex-shrink:0">好きな色</label><input id="ep-pick" type="color"/><span id="ep-hex"></span></div><div class="epft"><button id="ep-cn">キャンセル</button><button id="ep-ok" class="primary-btn" >保存</button></div></div><div id="eep" class="panel" style="width:270px"><label>線の名前</label><input id="eep-lbl" type="text" autocomplete="off" spellcheck="false" placeholder="例: 発注 / 承認待ち"/><label>どこから</label><select id="eep-from"></select><label>どこへ</label><select id="eep-to"></select><div class="epft"><button id="eep-rev">向きを入れ替える</button><button id="eep-clear">空にする</button><button id="eep-cn">キャンセル</button><button id="eep-ok" class="primary-btn" >保存</button></div></div><div id="tt"></div><div id="sel-box"></div><div id="hud"><div id="mode-chip" class="hud-chip select"><span class="dot"></span><strong>選ぶ</strong><span>ノードを選んだり動かしたりできます</span></div></div><div id="quickbar" aria-hidden="true"><button id="qb-edit" class="primary" type="button">編集</button><button id="qb-child" type="button">子を追加</button><button id="qb-connect" type="button">つなぐ</button><button id="qb-link" type="button">リンク</button><button id="qb-fit" type="button" style="display:none" aria-hidden="true" tabindex="-1">全体に戻す</button><button id="qb-stack-right" type="button">選択だけ整える</button><button id="qb-grid-right" type="button">2列で整える</button><button id="qb-align-left" type="button">左揃え</button><button id="qb-align-center-h" type="button">中央(横)</button><button id="qb-align-right" type="button">右揃え</button><button id="qb-align-top" type="button">上揃え</button><button id="qb-align-middle-v" type="button">中央(縦)</button><button id="qb-align-bottom" type="button">下揃え</button><button id="qb-space-h" type="button">横均等</button><button id="qb-space-v" type="button">縦均等</button><button id="qb-delete" class="danger" type="button">消す</button></div><div id="toast" aria-live="polite"></div><div id="empty-state" aria-hidden="true" style="display:none"><button id="es-start-empty" type="button"></button><button id="es-start-sample" type="button"></button><button id="es-start-template" type="button"></button></div><div id="hint" aria-hidden="true"></div><div id="io-wrap"><button id="b-io-side" type="button" aria-label="データの開閉">データ</button><div id="io"><div class="io-panel"><div class="io-head"><div><div class="io-ttl">データ</div></div><div class="io-head-actions"><div class="io-tabs"><button id="b-exp-json" class="io-tab act" type="button">JSON</button><button id="b-exp-text" class="io-tab" type="button">テキスト</button></div><button id="b-io-inline" class="io-mini io-close-btn" type="button">閉じる</button></div></div><div id="io-export-options" class="io-export-options" hidden><label id="export-opt-omit-numbering" class="tb-check" for="export-omit-numbering"><input id="export-omit-numbering" type="checkbox"><span>ナンバリングを含めない</span></label><label id="export-opt-omit-subtext" class="tb-check" for="export-omit-subtext"><input id="export-omit-subtext" type="checkbox"><span>補足を含めない</span></label><label id="export-opt-omit-done" class="tb-check" for="export-omit-done"><input id="export-omit-done" type="checkbox"><span>完了済みを含める</span></label></div><label class="io-label" for="j-io">内容</label><textarea id="j-io" ></textarea><div class="io-copy-buttons"><button id="b-imp" class="io-copy-btn primary-btn" type="button">今のマップを置き換える</button><button id="b-cpy-export" class="io-copy-btn" type="button">JSONをコピー</button></div><div class="io-actions"><button id="b-out-refresh" type="button">更新</button><button id="b-share-url-hi" type="button">URLでコピー</button><button id="b-short-url-site" type="button" title="外部サイト 00m.in を開きます">短縮URL ↗</button><button id="b-in-clear" type="button">空にする</button></div><div id="io-status" class="warn">JSON / テキスト を貼り付けるか、タブを押して今の内容を確認してください。</div></div></div></div></div></div><script>
+<button id="confirm-yes" style="font-size:12px;padding:3px 12px;border:1px solid #dc2626;border-radius:6px;background:#fee2e2;color:#dc2626;cursor:pointer">全部消す</button><button id="confirm-no" style="font-size:12px;padding:3px 12px;border:1px solid #ccc;border-radius:6px;background:transparent;cursor:pointer">キャンセル</button></div><div id="main"><div id="cw" tabindex="0"><svg id="sv" xmlns="http://www.w3.org/2000/svg"><defs><marker id="ar" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0L0,6L8,3z" fill="#6f7b8a"/></marker><marker id="ars" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0L0,6L8,3z" fill="#12c6ff"/></marker><filter id="nodeShadow" x="-30%" y="-30%" width="160%" height="180%"><feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#000000" flood-opacity=".18"/></filter><filter id="nodeGlow" x="-50%" y="-50%" width="220%" height="220%"><feDropShadow dx="0" dy="0" stdDeviation="6" flood-color="#12c6ff" flood-opacity=".14"/><feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="#000000" flood-opacity=".22"/></filter><filter id="nodeWarmGlow" x="-50%" y="-50%" width="220%" height="220%"><feDropShadow dx="0" dy="0" stdDeviation="6" flood-color="#ff6f2c" flood-opacity=".14"/><feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="#000000" flood-opacity=".22"/></filter><filter id="nodeSelectGlow" x="-60%" y="-60%" width="240%" height="240%"><feDropShadow dx="0" dy="0" stdDeviation="3.5" flood-color="#fff7ec" flood-opacity=".34"/><feDropShadow dx="0" dy="0" stdDeviation="8" flood-color="#ffb36f" flood-opacity=".16"/><feDropShadow dx="0" dy="8" stdDeviation="9" flood-color="#000000" flood-opacity=".22"/></filter><filter id="nodeDim" x="-20%" y="-20%" width="140%" height="140%"><feColorMatrix type="saturate" values="0.05"/><feComponentTransfer><feFuncR type="linear" slope="0.82" intercept="0.01"/><feFuncG type="linear" slope="0.82" intercept="0.01"/><feFuncB type="linear" slope="0.82" intercept="0.01"/><feFuncA type="linear" slope="0.72"/></feComponentTransfer></filter></defs><g id="GL" pointer-events="none"><defs><pattern id="grid-fine" patternUnits="userSpaceOnUse"><path fill="none"/></pattern><pattern id="grid-mid" patternUnits="userSpaceOnUse"><path fill="none"/></pattern></defs><rect id="grid-fine-rect" width="100%" height="100%" fill="url(#grid-fine)"/><rect width="100%" height="100%" fill="url(#grid-mid)"/></g><g id="EL"></g><g id="SL"></g><g id="NL"></g></svg><div id="cm"><div id="c-edit">詳細を編集</div><div id="c-child">子ノードを追加</div><div id="c-toggle">折りたたみ / 展開</div><div id="c-link">リンクを開く</div><div id="c-focus">この枝に集中</div><hr><div id="c-del" style="color:#dc2626" >消す</div></div><div id="ep" class="panel"><label>名前</label><textarea id="ep-lbl" rows="2" autocomplete="off" spellcheck="false"></textarea><label>補足</label><textarea id="ep-sub" placeholder="補足を入力"></textarea><label>関連URL</label><div class="ep-url-row"><input id="ep-url" type="url" autocomplete="off" spellcheck="false" placeholder="https://example.com"/><button id="ep-url-open" type="button">↗ 開く</button></div><label>状態</label><select id="ep-status"><option value="none">未完了</option><option value="done">完了</option></select><label>文字の表示</label><select id="ep-fitmode"><option value="shrink">小さくして表示</option><option value="wrap">折り返して表示</option></select><label>色</label><div class="swr" id="ep-sw"></div><div class="cr"><label style="margin:0;flex-shrink:0">好きな色</label><input id="ep-pick" type="color"/><span id="ep-hex"></span></div><div class="epft"><button id="ep-cn">キャンセル</button><button id="ep-ok" class="primary-btn" >保存</button></div></div><div id="eep" class="panel" style="width:270px"><label>線の名前</label><input id="eep-lbl" type="text" autocomplete="off" spellcheck="false" placeholder="例: 発注 / 承認待ち"/><label>どこから</label><select id="eep-from"></select><label>どこへ</label><select id="eep-to"></select><div class="epft"><button id="eep-rev">向きを入れ替える</button><button id="eep-clear">空にする</button><button id="eep-cn">キャンセル</button><button id="eep-ok" class="primary-btn" >保存</button></div></div><div id="tt"></div><div id="sel-box"></div><div id="hud"><div id="mode-chip" class="hud-chip select"><span class="dot"></span><strong>選ぶ</strong><span>ノードを選んだり動かしたりできます</span></div></div><div id="quickbar" aria-hidden="true"><button id="qb-edit" class="primary" type="button">編集</button><button id="qb-child" type="button">子を追加</button><button id="qb-connect" type="button">つなぐ</button><button id="qb-link" type="button">リンク</button><button id="qb-fit" type="button" style="display:none" aria-hidden="true" tabindex="-1">全体に戻す</button><button id="qb-stack-right" type="button">選択だけ整える</button><button id="qb-grid-right" type="button">2列で整える</button><button id="qb-align-left" type="button">左揃え</button><button id="qb-align-center-h" type="button">中央(横)</button><button id="qb-align-right" type="button">右揃え</button><button id="qb-align-top" type="button">上揃え</button><button id="qb-align-middle-v" type="button">中央(縦)</button><button id="qb-align-bottom" type="button">下揃え</button><button id="qb-space-h" type="button">横均等</button><button id="qb-space-v" type="button">縦均等</button><button id="qb-delete" class="danger" type="button">消す</button></div><div id="toast" aria-live="polite"></div><div id="empty-state" aria-hidden="true" style="display:none"><button id="es-start-empty" type="button"></button><button id="es-start-sample" type="button"></button><button id="es-start-template" type="button"></button></div><div id="hint" aria-hidden="true"></div><div id="io-wrap"><button id="b-io-side" type="button" aria-label="データの開閉">データ</button><div id="io"><div class="io-panel"><div class="io-head"><div><div class="io-ttl">データ</div></div><div class="io-head-actions"><div class="io-tabs"><button id="b-exp-json" class="io-tab act" type="button">JSON</button><button id="b-exp-text" class="io-tab" type="button">テキスト</button></div><button id="b-io-inline" class="io-mini io-close-btn" type="button">閉じる</button></div></div><div id="io-export-options" class="io-export-options" hidden><label id="export-opt-omit-numbering" class="tb-check" for="export-omit-numbering"><input id="export-omit-numbering" type="checkbox"><span>ナンバリングを含めない</span></label><label id="export-opt-omit-subtext" class="tb-check" for="export-omit-subtext"><input id="export-omit-subtext" type="checkbox"><span>補足を含めない</span></label><label id="export-opt-omit-done" class="tb-check" for="export-omit-done"><input id="export-omit-done" type="checkbox"><span>完了済みを含める</span></label></div><label class="io-label" for="j-io">内容</label><textarea id="j-io" ></textarea><div class="io-copy-buttons"><button id="b-imp" class="io-copy-btn primary-btn" type="button">今のマップを置き換える</button><button id="b-cpy-export" class="io-copy-btn" type="button">JSONをコピー</button></div><div class="io-actions"><button id="b-out-refresh" type="button">更新</button><button id="b-share-url-hi" type="button">URLでコピー</button><button id="b-short-url-site" type="button" title="外部サイト 00m.in を開きます">短縮URL ↗</button><button id="b-in-clear" type="button">空にする</button></div><div id="io-status" class="warn">JSON / テキスト を貼り付けるか、タブを押して今の内容を確認してください。</div></div></div></div></div></div><script>
 const PRESETS=[
 {fill:'#161b23',stroke:'#ff8a4c',text:'#f7f2eb'},
 {fill:'#13202a',stroke:'#46ceff',text:'#edfaff'},
@@ -91,7 +91,7 @@ const options=nodes
 .sort((a,b)=>hierarchy.compareIds(a.id,b.id))
 .map(node=>{
 const orderLabel=numberMap[node.id] ? `${numberMap[node.id]} ` : '';
-const text=node.label || '新規案件';
+const text=oneLine(node.label) || '新規案件';
 const sub=node.subtext ? ` — ${shortenText(node.subtext,18)}` : '';
 return `<option value="${escapeHtml(node.id)}">${escapeHtml(orderLabel+text+sub)}</option>`;
 })
@@ -180,7 +180,7 @@ hierarchy.roots.forEach((id,index)=>walk(id,String(index+1)));
 return numbers;
 }
 function getNodeDisplayLabel(node, numberMap=null){
-const label=String(node?.label||'新規案件');
+const label=oneLine(node?.label||'新規案件');
 const map=numberMap||getOutlineNumberMap();
 const orderLabel=map[node.id]||'';
 return orderLabel ? `${orderLabel} ${label}` : label;
@@ -416,6 +416,9 @@ showToast('リンクを開けませんでした','warn');
 return false;
 }
 }
+// 箱の文字は改行を残し、1行で見せる場所（マップ名・テキスト書き出しなど）では空白にする
+function tidyLabel(value){ return String(value||'').replace(/\r\n?/g,'\n').replace(/[^\S\n]+\n/g,'\n').trim(); }
+function oneLine(value){ return String(value||'').replace(/\s*\n\s*/g,' ').trim(); }
 function stripLineBreaks(value){
 return String(value==null?'':value).split('\r').join('').split('\n').join('');
 }
@@ -423,7 +426,8 @@ return String(value==null?'':value).split('\r').join('').split('\n').join('');
 const TONES={
 kaki:{paper:{fill:'#f6dcc8',selected:'#f2cfb5',ink:'#2b2a27',sub:'#66523f',done:'#69574a',edge:'#b07a52'},dark:{fill:'#4a3427',selected:'#573e2f',ink:'#f8e9dd',sub:'#d6bba6',done:'#bfa592',edge:'#c08f6c'}},
 ai:{paper:{fill:'#2f4858',selected:'#38576a',ink:'#fffdf8',sub:'#cfdae0',done:'#b9c7cf',edge:'#2f4858'},dark:{fill:'#2f5d76',selected:'#386b87',ink:'#ffffff',sub:'#d3e1e9',done:'#bccfd9',edge:'#7fa9bf'}},
-wakaba:{paper:{fill:'#dce7d2',selected:'#cddcc0',ink:'#2b2a27',sub:'#4f5d45',done:'#56624d',edge:'#7a9466'},dark:{fill:'#2f3f2b',selected:'#3a4d35',ink:'#e9f2e3',sub:'#bccbb2',done:'#a5b59b',edge:'#8aa677'}}
+wakaba:{paper:{fill:'#dce7d2',selected:'#cddcc0',ink:'#2b2a27',sub:'#4f5d45',done:'#56624d',edge:'#7a9466'},dark:{fill:'#2f3f2b',selected:'#3a4d35',ink:'#e9f2e3',sub:'#bccbb2',done:'#a5b59b',edge:'#8aa677'}},
+sticker:{paper:{fill:'#ffd42a',selected:'#ffcb05',ink:'#2b2a27',sub:'#574708',done:'#63520f',edge:'#b58900'},dark:{fill:'#ffd42a',selected:'#ffdd55',ink:'#2b2a27',sub:'#574708',done:'#63520f',edge:'#ffe27a'}}
 };
 const TONE_ORDER=[undefined,...Object.keys(TONES)];
 function normalizeNode(n){
@@ -716,13 +720,13 @@ function syncFirstNodeLabelWithTitle(titleValue,{redraw=true}={}){
 const firstNode=getPrimaryTitleNode();
 const nextLabel=String(titleValue||'').trim();
 if(!firstNode || !nextLabel) return;
-if(String(firstNode.label||'').trim()===nextLabel) return;
+if(oneLine(firstNode.label)===nextLabel) return;
 firstNode.label=nextLabel;
 updateNodeMetrics(firstNode,getOutlineNumberMap());
 if(redraw && typeof draw==='function') draw();
 }
 function syncTitleWithFirstNodeLabel(labelValue,{lock=false}={}){
-const nextTitle=String(labelValue||'').trim();
+const nextTitle=oneLine(labelValue);
 if(!nextTitle) return;
 meta.title=nextTitle;
 const input=document.getElementById('map-title');
@@ -1288,6 +1292,13 @@ id:'__draft__',label:options.label||'新規案件',subtext:options.subtext||'',r
 fitMode:options.fitMode||'shrink',favorite,x:0,y:0,color:options.color||{...PRESETS[nodes.length%PRESETS.length]}
 });
 }
+// 同じ親の下で、新しい箱の真上に来る箱の色。上に箱がなければ白
+function toneAbove(parentId){
+const visible=new Set(getVisibleNodes().map(n=>n.id));
+const siblings=(getHierarchyMaps().childMap[parentId]||[]).map(nb).filter(n=>n && (visible.has(n.id) || nb(parentId)?.collapsed));
+if(meta.layoutMode==='vertical' || meta.layoutMode==='radial') return siblings[siblings.length-1]?.tone;
+return siblings.reduce((a,b)=>!a || b.y>a.y ? b : a,null)?.tone;
+}
 function createChildNode(parentId, options={}){
 const parent=nb(parentId);
 if(!parent) return null;
@@ -1306,7 +1317,7 @@ directionBiasWeight:Number.isFinite(options.directionBiasWeight) ? options.direc
 const newId='n'+(nid++);
 const child=normalizeNode({
 id:newId,label:draft.label,subtext:draft.subtext,relatedUrl:draft.relatedUrl,status:draft.status,collapsed:false,
-fitMode:draft.fitMode,favorite:draft.favorite,createdAt:Date.now(),x:pos.x,y:pos.y,order:getNextOutlineOrder(parentId),color:draft.color
+fitMode:draft.fitMode,favorite:draft.favorite,createdAt:Date.now(),x:pos.x,y:pos.y,order:getNextOutlineOrder(parentId),color:draft.color,tone:toneAbove(parentId)
 });
 nodes.push(child);
 edges.push(normalizeEdge({id:'e'+(nid++),from:parentId,to:newId,label:options.edgeLabel||''}));
@@ -1335,7 +1346,7 @@ directionBiasWeight:220
 const newId='n'+(nid++);
 const sibling=normalizeNode({
 id:newId,label:draft.label,subtext:draft.subtext,relatedUrl:draft.relatedUrl,status:draft.status,collapsed:false,
-fitMode:draft.fitMode,favorite:draft.favorite,createdAt:Date.now(),x:pos.x,y:pos.y,order:getNextOutlineOrder(parentId),color:draft.color
+fitMode:draft.fitMode,favorite:draft.favorite,createdAt:Date.now(),x:pos.x,y:pos.y,order:getNextOutlineOrder(parentId),color:draft.color,tone:parentId ? toneAbove(parentId) : source.tone
 });
 nodes.push(sibling);
 if(parentId){
@@ -1779,7 +1790,7 @@ const prefix='  '.repeat(depth)+'- ';
 let line=prefix;
 if(edgeLabel) line+=`[${edgeLabel}] → `;
 const numberText=omitNumbering ? '' : (ctx.numberMap[id]||'');
-line+=[numberText,node.label].filter(Boolean).join(' ').trim();
+line+=[numberText,oneLine(node.label)].filter(Boolean).join(' ').trim();
 if(node.status && node.status!=='none') line+=` [${STATUS_META[node.status].label}]`;
 lines.push(line);
 if(node.subtext && !omitSubtext) lines.push('  '.repeat(depth+1)+node.subtext.replace(/\n/g,' / '));
@@ -1801,7 +1812,7 @@ seen.add(id);
 const node=nb(id); if(!node) return;
 const status=node.status && node.status!=='none' ? `（${STATUS_META[node.status].label}）` : '';
 const numberText=omitNumbering ? '' : (ctx.numberMap[id]||'').trim();
-const title=[numberText,node.label].filter(Boolean).join(' ');
+const title=[numberText,oneLine(node.label)].filter(Boolean).join(' ');
 if(depth===0){
 lines.push(`## ${title}${status}`.trim());
 }else{
@@ -2836,7 +2847,7 @@ renderNow();
 focusCanvasForShortcuts();
 }
 function commitInlineEditor(){
-const value=inlineEl.value.replace(/\s*\n\s*/g,' ').trim();
+const value=tidyLabel(inlineEl.value);
 const e=closeInlineEditor();
 const n=e && nb(e.id);
 if(!n) return true;
@@ -2866,7 +2877,11 @@ if(raw.split('\n').filter(x=>x.trim()).length<2 || tryParseSubtreeClipboardPaylo
 const value=inlineEl.value.trim();
 const whole=inlineEl.selectionEnd-inlineEl.selectionStart===inlineEl.value.length;
 // 文の途中に貼った普通の文章は、これまでどおり1つにつなげる
-if(value && !whole && !raw.split('\n').some(x=>x.trim() && outlineLine(x,new Set()).kind!=='text')) return;
+if(value && !whole && !raw.split('\n').some(x=>x.trim() && outlineLine(x,new Set()).kind!=='text')){
+e.preventDefault();
+document.execCommand('insertText',false,oneLine(raw));
+return;
+}
 e.preventDefault();
 e.stopPropagation();
 pasteOutline(raw,inlineEdit.id);
@@ -2885,7 +2900,7 @@ if(!all){ inlineEl.select(); return; }
 commitInlineEditor();
 selectAllNodes();
 }
-else if(e.key==='Enter'){ e.preventDefault(); commitInlineEditor(); }
+else if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); commitInlineEditor(); }
 else if(e.key==='Escape'){ e.preventDefault(); cancelInlineEditor(); }
 else if(e.key==='Tab' && !e.shiftKey){ e.preventDefault(); commitInlineEditor(); if(nb(id)) addChildFromCanvasSelection(id); }
 });
@@ -2944,7 +2959,7 @@ if(blank){
 const first=roots.shift();
 keepNodeEdge(target,()=>{ target.label=first.text; if(first.url) target.relatedUrl=first.url; updateNodeMetrics(target); });
 if(getPrimaryTitleNode()?.id===target.id) syncTitleWithFirstNodeLabel(first.text,{lock:true});
-growBranches(first.children,target.id,added);
+growBranches(first.children,target.id,added,null,target.tone);
 growBranches(roots,getParentId(target.id),added,target);
 }else{
 growBranches(roots,target?.id||null,added);
@@ -2955,8 +2970,9 @@ showBranches(target ? [target,...added] : added);
 renderNow();
 showToast(`${total}件のノードを追加しました`);
 }
-function growBranches(items,parentId,added,below=null){
+function growBranches(items,parentId,added,below=null,firstTone){
 if(!items.length) return;
+const tone=below ? below.tone : (parentId && toneAbove(parentId)) || firstTone;
 const parent=nb(parentId);
 const siblings=parent ? (getHierarchyMaps().childMap[parentId]||[]).map(nb).filter(Boolean) : [];
 const last=below || siblings.reduce((a,b)=>!a || b.y>a.y ? b : a,null);
@@ -2964,7 +2980,7 @@ const others=getVisibleNodes().map(getNodeWorldRect);
 const fresh=[];
 const make=(item,pid,depth)=>{
 const from=nb(pid);
-const n=normalizeNode({id:'n'+(nid++),label:item.text,subtext:'',relatedUrl:item.url,status:'none',collapsed:false,fitMode:'shrink',favorite:shouldAutoFavoriteNewNodes(),createdAt:Date.now(),x:0,y:0,order:getNextOutlineOrder(pid||null),color:getColorForNewNode({parentId:pid||null,sourceId:pid||null,newDepth:depth,fallbackColor:from?.color})});
+const n=normalizeNode({id:'n'+(nid++),label:item.text,subtext:'',relatedUrl:item.url,status:'none',collapsed:false,fitMode:'shrink',favorite:shouldAutoFavoriteNewNodes(),createdAt:Date.now(),x:0,y:0,order:getNextOutlineOrder(pid||null),color:getColorForNewNode({parentId:pid||null,sourceId:pid||null,newDepth:depth,fallbackColor:from?.color}),tone});
 nodes.push(n);
 if(pid) edges.push(normalizeEdge({id:'e'+(nid++),from:pid,to:n.id,label:''}));
 fresh.push(n);
@@ -3969,7 +3985,7 @@ if(ep.style.display!=='block' || !epid) return true;
 const n=nb(epid);
 if(!n){ closeEp(); return true; }
 snapshot();
-n.label=epl.value.trim()||'新規案件';
+n.label=tidyLabel(epl.value)||'新規案件';
 n.subtext=eps.value.trim();
 n.relatedUrl=normalizeRelatedUrl(epu?.value||'');
 applyNodeStatusWithChildCompletion(n,epst.value,epst.value==='done' ? getChildrenMap() : null);
@@ -4685,6 +4701,16 @@ document.addEventListener('keydown',e=>{
 if(canvasShortcutBlocked()) return;
 const sourceId=getPrimaryCanvasShortcutNodeId();
 if(!sourceId) return;
+if(e.key==='Enter' && e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey){
+// 選んだだけの箱なら、文字の最後で改行して書き始める
+e.preventDefault();
+e.stopImmediatePropagation();
+if(e.repeat) return;
+openInlineEditor(sourceId);
+inlineEl.setSelectionRange(inlineEl.value.length,inlineEl.value.length);
+document.execCommand('insertText',false,'\n');
+return;
+}
 if(e.key==='Enter' && !e.shiftKey && !e.altKey){
 if(e.ctrlKey || e.metaKey) return;
 e.preventDefault();
@@ -5865,7 +5891,7 @@ while(cur && loop<100){
 const node=nb(cur);
 if(!node) break;
 const num=(numberMap[cur]||'').trim();
-path.push([num,node.label].filter(Boolean).join(' '));
+path.push([num,oneLine(node.label)].filter(Boolean).join(' '));
 cur=getParentId(cur);
 loop+=1;
 }
@@ -7350,7 +7376,7 @@ function stored(){try{const p=JSON.parse(localStorage.getItem(K)||'null');return
 // 書きかけの文字も含める
 function currentNodes(){
 if(!inlineEdit) return nodes;
-const value=document.getElementById('inline-editor').value.replace(/\s*\n\s*/g,' ').trim();
+const value=tidyLabel(document.getElementById('inline-editor').value);
 if(!value) return inlineEdit.fresh ? nodes.filter(n=>n.id!==inlineEdit.id) : nodes;
 return nodes.map(n=>n.id===inlineEdit.id ? {...n,label:value} : n);
 }
