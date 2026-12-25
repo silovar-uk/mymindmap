@@ -789,7 +789,7 @@ const nb=id=>nodes.find(n=>n.id===id);
 const eb=id=>edges.find(e=>e.id===id);
 const isSelected=id=>selectedNodeIds.has(id);
 function snapshot(){
-undoStack.push(JSON.stringify({nodes,edges,nid,meta}));
+undoStack.push(JSON.stringify({nodes,edges,nid,meta,mapId:window.currentMapId?.()}));
 if(undoStack.length>40) undoStack.shift();
 redoStack=[];
 updateUndoUI();
@@ -813,6 +813,11 @@ nid=payload.nid||Math.max(
 )+1;
 clearSelection();
 renderNow();
+}
+function restoreHistory(p){
+window.returnToMap?.(p.mapId);
+restoreState(p);
+markDirty();
 }
 function updateUndoUI(){
 document.getElementById('b-undo').disabled=undoStack.length===0;
@@ -4782,15 +4787,15 @@ centerViewAtZoom(vs);
 });
 document.getElementById('b-undo').addEventListener('click',()=>{
 if(!undoStack.length) return;
-redoStack.push(JSON.stringify({nodes,edges,nid,meta}));
-restoreState(JSON.parse(undoStack.pop()));
+redoStack.push(JSON.stringify({nodes,edges,nid,meta,mapId:window.currentMapId?.()}));
+restoreHistory(JSON.parse(undoStack.pop()));
 updateUndoUI();
 renderNow();
 });
 document.getElementById('b-redo').addEventListener('click',()=>{
 if(!redoStack.length) return;
-undoStack.push(JSON.stringify({nodes,edges,nid,meta}));
-restoreState(JSON.parse(redoStack.pop()));
+undoStack.push(JSON.stringify({nodes,edges,nid,meta,mapId:window.currentMapId?.()}));
+restoreHistory(JSON.parse(redoStack.pop()));
 updateUndoUI();
 renderNow();
 });
@@ -5181,6 +5186,7 @@ document.getElementById('confirm-bar').style.display='flex';
 document.getElementById('confirm-yes').addEventListener('click',()=>{
 closeTransientUi();
 snapshot();
+window.beginNewMap?.();
 nodes=[normalizeNode({id:'n1',label:'サンプル',subtext:'',status:'none',collapsed:false,favorite:false,order:1,x:0,y:0,color:{...PRESETS[0]}})];
 edges=[];
 meta.title='';
@@ -5870,6 +5876,27 @@ if(d.returnValue==='new') startNewMap(); else focusCanvasForShortcuts();
 });
 document.body.appendChild(d);
 d.showModal();
+}
+function askSaveAs(){
+const d=document.createElement('dialog');
+d.id='save-as-dialog';
+d.setAttribute('aria-labelledby','save-as-title');
+d.innerHTML=`<form method="dialog"><h2 id="save-as-title">別名保存</h2><input type="text" aria-label="新しいマップ名" autocomplete="off" required><div><button type="button" value="cancel">キャンセル</button><button type="submit" value="save">保存</button></div></form>`;
+const input=d.querySelector('input');
+input.value=`${oneLine(meta.title||nodes[0]?.label||'')||'無題のマップ'} のコピー`;
+const hold=e=>{ if(d.open) e.stopImmediatePropagation(); };
+['keydown','paste','copy'].forEach(t=>window.addEventListener(t,hold,true));
+d.querySelector('[value=cancel]').addEventListener('click',()=>d.close(''));
+d.addEventListener('close',()=>{
+['keydown','paste','copy'].forEach(t=>window.removeEventListener(t,hold,true));
+d.remove();
+const title=input.value.trim();
+if(d.returnValue==='save' && title && window.saveMapAs(title)) showToast(`別名で保存しました：${title}`);
+focusCanvasForShortcuts();
+});
+document.body.appendChild(d);
+d.showModal();
+input.select();
 }
 function runInitialBoot({fresh=false}={}){
 const boot={source:'starter',phase:'prepare'};
@@ -6779,8 +6806,7 @@ function updateLastSavedChip(){const chip=document.getElementById('mmm-last-save
 function ensureSavePopup(){let pop=document.getElementById('mmm-save-popup');if(pop)return pop;pop=document.createElement('div');pop.id='mmm-save-popup';pop.className='mmm-save-popup';pop.innerHTML=`<div class="mmm-save-popup-title">保存しました</div><div class="mmm-save-popup-sub"></div><div class="mmm-save-popup-actions"><button type="button" data-mmm-save-popup="close">閉じる</button><button class="primary" type="button" data-mmm-save-popup="open">保存済み一覧</button></div>`;document.body.appendChild(pop);pop.addEventListener('click',e=>{const action=e.target?.dataset?.mmmSavePopup;if(action==='close')hideSavePopup();if(action==='open'){hideSavePopup();openPanel();}});return pop;}
 function showSavePopup(title,detail,ts){return;const pop=ensureSavePopup();pop.querySelector('.mmm-save-popup-title').textContent=title||'保存しました';pop.querySelector('.mmm-save-popup-sub').textContent=`${detail||''}${ts?'\n'+fmt(ts):''}`.trim();pop.classList.add('open');if(savePopupTimer)clearTimeout(savePopupTimer);savePopupTimer=setTimeout(hideSavePopup,4200);}
 function hideSavePopup(){const pop=document.getElementById('mmm-save-popup');if(pop)pop.classList.remove('open');if(savePopupTimer){clearTimeout(savePopupTimer);savePopupTimer=null;}}
-function saveCurrentToBrowser(){const title=ensureTitleForExplicitSave();if(!title)return false;try{const lib=readLib();const decision=chooseDuplicateSaveAction(title,lib);if(!decision)return false;const finalTitle=decision.title;const ts=now();const data=currentStateData();data.meta=data.meta||{};data.meta.title=finalTitle;const entry={id:decision.mode==='overwrite'?decision.replaceId:`browser_${ts}_${Math.random().toString(36).slice(2,8)}`,source:'browser',mapTitle:finalTitle,fileName:`${sanitizeName(finalTitle)}.json`,nodeCount:nodeCountOf(data),edgeCount:Array.isArray(data.edges)?data.edges.length:0,updatedAt:ts,loadedAt:ts,savedAt:ts,data:normalizeEntryData(data)};if(decision.mode==='overwrite'){lib.items=(lib.items||[]).filter(x=>x&&x.id!==decision.replaceId);lib.items.unshift(entry);}else{lib.items.unshift(entry);}writeLib(lib);saveLastSaved(ts,finalTitle);updateLastSavedChip();if(typeof markSaved==='function')markSaved();renderList();const msg=decision.mode==='overwrite'?`上書き保存しました：${finalTitle}`:decision.mode==='copy'?`別保存しました：${finalTitle}`:`ブラウザに保存しました：${finalTitle}`;toast(msg,'ok');setPanelStatus(msg,'ok');showSavePopup(decision.mode==='overwrite'?'上書き保存しました':'ブラウザに保存しました',finalTitle,ts);return true;}catch(err){const msg='ブラウザに保存できませんでした。保存容量が足りない可能性があります。';setPanelStatus(`${msg}
-${err.message||err}`,'err');toast(msg,'warn');return false;}}
+function saveCurrentToBrowser(){const title=ensureTitleForExplicitSave();if(!title)return false;const ok=!!window.saveMapNow?.();if(ok){renderList();setPanelStatus('','');toast(`保存しました：${title}`,'ok');}return ok;}
 function parseFileJsonText(text,file){const trimmed=String(text||'').trim();if(!trimmed||trimmed[0]!=='{')throw new Error('このアプリから出力したJSONではありません');let parsed;try{parsed=JSON.parse(trimmed);}catch(err){throw new Error('JSONの形式が不正です');}
 if(parsed&&(parsed.bundleType==='mmm-save-restore-library'||parsed.schemaVersion==='mmm-save-restore-bundle-v1'||parsed.type==='mmm-save-restore-bundle')&&Array.isArray(parsed.items)){const items=parsed.items.map(raw=>{const source=raw&&raw.data?raw.data:raw;if(!source||!Array.isArray(source.nodes)||!Array.isArray(source.edges))return null;return {mapTitle:String(raw.mapTitle||source?.meta?.title||'').trim(),fileName:String(raw.fileName||'').trim(),sourceFileName:String(raw.sourceFileName||'').trim(),updatedAt:raw.updatedAt||source?.meta?.updatedAt||0,originalUpdatedAt:raw.originalUpdatedAt||raw.updatedAt||0,data:{schemaVersion:source.schemaVersion||'1.0',meta:source.meta||{},nodes:source.nodes,edges:source.edges,nid:source.nid}};}).filter(Boolean);if(!items.length)throw new Error('保存棚バックアップ内に復元できるマップがありません');return {__mmmBundle:true,items};}
 if(parsed&&parsed.data&&(parsed.data.nodes||parsed.data.edges))parsed=parsed.data;if(!parsed||!Array.isArray(parsed.nodes)||!Array.isArray(parsed.edges))throw new Error('nodes / edges が見つかりません');return {schemaVersion:parsed.schemaVersion||'1.0',meta:parsed.meta||{},nodes:parsed.nodes,edges:parsed.edges,nid:parsed.nid};}
@@ -6789,7 +6815,7 @@ function exportEntryPayload(entry){const data=normalizeEntryData(entry.data);dat
 function exportSelectedEntries(){pruneSelection();const ids=new Set(selectedDeleteIds);if(!ids.size){setPanelStatus('出力する保存データを選択してください。','warn');return;}const lib=readLib();const selected=(lib.items||[]).filter(x=>x&&ids.has(x.id));if(!selected.length){setPanelStatus('出力できる保存データがありません。','warn');return;}try{if(selected.length===1){const entry=selected[0];downloadJsonFile(entry.fileName||entry.mapTitle||'mmm-map',exportEntryPayload(entry));setPanelStatus(`1件をJSON出力しました：${entry.mapTitle||'無題マップ'}`,'ok');toast('保存データを出力しました','ok');return;}const ts=now();const payload={schemaVersion:'mmm-save-restore-bundle-v1',bundleType:'mmm-save-restore-library',exportedAt:ts,itemCount:selected.length,items:selected.map(entry=>({mapTitle:entry.mapTitle||'無題マップ',fileName:entry.fileName||`${sanitizeName(entry.mapTitle||'無題マップ')}.json`,sourceFileName:entry.sourceFileName||'',source:entry.source||'browser',origin:entry.origin||'browser',nodeCount:entry.nodeCount||nodeCountOf(entry.data),edgeCount:entry.edgeCount||0,updatedAt:entry.updatedAt||entry.savedAt||ts,loadedAt:entry.loadedAt||ts,savedAt:entry.savedAt||ts,originalUpdatedAt:entry.originalUpdatedAt||entry.updatedAt||0,data:normalizeEntryData(entry.data)}))};downloadJsonFile(`MMM保存棚_${yymmddhhmmss(ts)}`,payload);setPanelStatus(`選択した${selected.length}件をまとめてJSON出力しました。`,'ok');toast(`選択した${selected.length}件を出力しました`,'ok');}catch(err){setPanelStatus(`出力できませんでした。\n${err.message||err}`,'err');toast('出力できませんでした','warn');}}
 function importBundleFile(bundle,file){const ts=now();const lib=readLib();let added=0;let skipped=0;let renamed=0;(bundle.items||[]).forEach(raw=>{try{const d=normalizeEntryData(raw.data);let rawTitle=String(raw.mapTitle||deriveMapTitleFromData(d,file)||'無題マップ').trim()||'無題マップ';if(isProtectedSampleTitle(rawTitle)){skipped++;return;}let finalTitle=rawTitle;if(findSameTitleEntry(lib,finalTitle)){finalTitle=makeTimestampCopyTitle(finalTitle,lib);renamed++;}d.meta=d.meta||{};d.meta.title=finalTitle;if(Array.isArray(d.nodes)&&d.nodes[0]&&isProtectedSampleTitle(d.nodes[0].label)){d.nodes[0].label=finalTitle;}const entry={id:`browser_${ts}_${Math.random().toString(36).slice(2,8)}`,source:'browser',origin:'json',mapTitle:finalTitle,fileName:`${sanitizeName(finalTitle)}.json`,sourceFileName:file?.name||raw.sourceFileName||'',nodeCount:nodeCountOf(d),edgeCount:Array.isArray(d.edges)?d.edges.length:0,updatedAt:ts,loadedAt:ts,savedAt:ts,originalUpdatedAt:raw.originalUpdatedAt||raw.updatedAt||file?.lastModified||ts,data:normalizeEntryData(d)};lib.items.unshift(entry);added++;}catch(_){skipped++;}});if(!added)throw new Error('保存棚に追加できるマップがありませんでした');writeLib(lib);saveLastSaved(ts,`${added}件の保存棚バックアップ`);updateLastSavedChip();openPanel();renderList();let msg=`保存棚バックアップから${added}件を追加しました。`;if(renamed)msg+=` 同名${renamed}件は別名保存しました。`;if(skipped)msg+=` ${skipped}件はスキップしました。`;setPanelStatus(msg,'ok');toast(`${added}件を保存棚へ追加しました`,'ok');showSavePopup('保存棚バックアップを追加しました',`${added}件`,ts);}
 function importJsonFile(file){if(!file)return;const reader=new FileReader();reader.onload=()=>{try{const d=parseFileJsonText(reader.result,file);if(d&&d.__mmmBundle){importBundleFile(d,file);return;}const ts=now();const originalUpdated=file.lastModified||ts;const rawTitle=deriveMapTitleFromData(d,file);if(isProtectedSampleTitle(rawTitle)){openPanel();setPanelStatus('サンプル名のJSONはブラウザ保存しません。マップ名を変更してから保存してください。','warn');toast('サンプル名のJSONは保存しません','warn');return;}const lib=readLib();const decision=chooseDuplicateSaveAction(rawTitle,lib);if(!decision){openPanel();setPanelStatus('JSONの保存を中止しました。','warn');return;}const finalTitle=decision.title;d.meta=d.meta||{};d.meta.title=finalTitle;if(Array.isArray(d.nodes)&&d.nodes[0]&&isProtectedSampleTitle(d.nodes[0].label)){d.nodes[0].label=finalTitle;}const entry={id:decision.mode==='overwrite'?decision.replaceId:`browser_${ts}_${Math.random().toString(36).slice(2,8)}`,source:'browser',origin:'json',mapTitle:finalTitle,fileName:`${sanitizeName(finalTitle)}.json`,sourceFileName:file.name||'',nodeCount:nodeCountOf(d),edgeCount:Array.isArray(d.edges)?d.edges.length:0,updatedAt:ts,loadedAt:ts,savedAt:ts,originalUpdatedAt:originalUpdated,data:normalizeEntryData(d)};if(decision.mode==='overwrite'){lib.items=(lib.items||[]).filter(x=>x&&x.id!==decision.replaceId);lib.items.unshift(entry);}else{lib.items.unshift(entry);}writeLib(lib);saveLastSaved(ts,finalTitle);updateLastSavedChip();openPanel();renderList();const msg=decision.mode==='overwrite'?`JSONで上書き保存しました：${finalTitle}`:decision.mode==='copy'?`同名があるため、${finalTitle} として別保存しました`:`JSONをブラウザ保存に追加しました：${finalTitle}`;setPanelStatus(msg,'ok');toast('JSONをブラウザに保存しました','ok');showSavePopup(decision.mode==='overwrite'?'JSONで上書き保存しました':'JSONを一覧に追加追加しました',finalTitle,ts);}catch(err){openPanel();setPanelStatus(`読み込めませんでした：${file.name||'JSON'}\n${err.message||err}`,'err');toast('JSONを読み込めませんでした','warn');}};reader.onerror=()=>{openPanel();setPanelStatus(`読み込めませんでした：${file.name||'JSON'}`,'err');};reader.readAsText(file,'utf-8');}
-function restoreEntry(id){const lib=readLib();const entry=(lib.items||[]).find(x=>x&&x.id===id);if(!entry)return;const current=currentMapTitle()||'無題のマップ';const message=['このマップを復元しますか？','',`現在のマップ：${current}`,'',`復元するマップ：${entry.mapTitle||'無題'}`,`ノード数：${entry.nodeCount||nodeCountOf(entry.data)}件`,`更新日時：${fmt(entry.updatedAt)}`,'','復元すると、現在表示中のマップは上書きされます。'].join('\n');if(!confirm(message))return;try{const data=preserveRestoreIdentity(normalizeEntryData(entry.data),entry);const mapTitle=String(entry.mapTitle||data.meta?.title||'無題').trim()||'無題';if(typeof replaceMapData==='function'){replaceMapData(data,{toastMessage:`復元しました：${mapTitle}`});applyRestoreIdentityAfterLoad(data,mapTitle);}else if(typeof restoreState==='function'){restoreState(data);applyRestoreIdentityAfterLoad(data,mapTitle);}if(typeof markSaved==='function')setTimeout(()=>markSaved(),30);closePanel();toast('復元しました','ok');}catch(err){setPanelStatus(`復元できませんでした。
+function restoreEntry(id){window.saveMapQuietly?.();const lib=readLib();const entry=(lib.items||[]).find(x=>x&&x.id===id);if(!entry)return;if(window.isMapUnlisted?.()&&!confirm(`「${currentMapTitle()||firstNodeLabel()||'無題のマップ'}」は一覧に載っていません。\n別のマップを開くと消えます。開きますか？`))return;try{const data=preserveRestoreIdentity(normalizeEntryData(entry.data),entry);const mapTitle=String(entry.mapTitle||data.meta?.title||'無題').trim()||'無題';if(typeof replaceMapData==='function'){replaceMapData(data,{toastMessage:`復元しました：${mapTitle}`});applyRestoreIdentityAfterLoad(data,mapTitle);}else if(typeof restoreState==='function'){restoreState(data);applyRestoreIdentityAfterLoad(data,mapTitle);}window.bindMap?.(entry.id,entry.updatedAt);closePanel();toast(`開きました：${mapTitle}`,'ok');}catch(err){setPanelStatus(`復元できませんでした。
 ${err.message||err}`,'err');toast('復元できませんでした','warn');}}
 function deleteEntry(id){const lib=readLib();const entry=(lib.items||[]).find(x=>x&&x.id===id);if(!entry)return;if(!confirm(`削除しますか？\n${entry.mapTitle||'無題'}\n${entry.fileName||''}`))return;lib.items=lib.items.filter(x=>x&&x.id!==id);selectedDeleteIds.delete(id);writeLib(lib);renderList();setPanelStatus('復元候補を削除しました。','ok');}
 function getCleanupTargets(){const limit=now()-CLEANUP_AGE_MS;const lib=readLib();return (lib.items||[]).filter(x=>x&&x.source==='browser'&&Number(x.updatedAt||x.savedAt||0)>0&&Number(x.updatedAt||x.savedAt||0)<limit);}
@@ -6809,12 +6835,12 @@ function renderList(){const list=document.getElementById('mmm-restore-list');if(
 function escapeHtml(v){return String(v??'').replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));}
 function setPanelStatus(msg,tone='warn'){const el=document.getElementById('mmm-restore-status');if(!el)return;el.hidden=!msg;el.textContent=msg;el.className='mmm-restore-status '+tone;}
 function ensureDom(){if(document.getElementById('mmm-restore-layer'))return;const input=document.createElement('input');input.id='mmm-json-file-input';input.className='mmm-hidden-file';input.type='file';input.accept='.json,application/json';document.body.appendChild(input);input.addEventListener('change',e=>{const file=e.target.files&&e.target.files[0];e.target.value='';if(file)importJsonFile(file);});const layer=document.createElement('div');layer.id='mmm-restore-layer';layer.innerHTML=`<div class="mmm-restore-backdrop" data-mmm-action="close"></div><section class="mmm-restore-sheet" role="dialog" aria-modal="true" aria-label="保存と復元"><div class="mmm-restore-head"><div><div class="mmm-restore-title">保存・復元</div></div><div class="mmm-restore-head-actions"><button class="mmm-restore-btn ghost" type="button" data-mmm-action="close">閉じる</button></div></div><div class="mmm-restore-actions"><button class="mmm-restore-btn primary" type="button" data-mmm-action="save">ブラウザに保存</button><button class="mmm-restore-btn" type="button" data-mmm-action="file">JSONを一覧に追加</button><button id="mmm-select-all" class="mmm-restore-btn ghost" type="button" data-mmm-action="select-all">全選択</button><button id="mmm-selected-export" class="mmm-restore-btn" type="button" data-mmm-action="selected-export" disabled>選択した保存を出力</button><button id="mmm-selected-delete" class="mmm-restore-btn danger" type="button" data-mmm-action="selected-delete" disabled>選択した保存を削除</button><button class="mmm-restore-btn warn" type="button" data-mmm-action="cleanup">整理対象を確認</button><button id="mmm-cleanup-delete" class="mmm-restore-btn danger" type="button" data-mmm-action="cleanup-delete" style="display:none">整理対象を削除</button></div><div id="mmm-restore-status" class="mmm-restore-status warn">復元候補を選んでください。</div><div id="mmm-restore-list" class="mmm-restore-list"></div></section>`;document.body.appendChild(layer);layer.addEventListener('click',e=>{const action=e.target?.dataset?.mmmAction;if(!action)return;if(action==='close')closePanel();if(action==='save')saveCurrentToBrowser();if(action==='file')document.getElementById('mmm-json-file-input')?.click();if(action==='select-all')toggleSelectAll();if(action==='selected-delete')deleteSelectedEntries();if(action==='selected-export')exportSelectedEntries();if(action==='cleanup')openCleanupMode();if(action==='cleanup-delete')deleteCleanupTargets();if(action==='restore')restoreEntry(e.target.dataset.id);if(action==='delete')deleteEntry(e.target.dataset.id);if(action==='select-entry'){handleSelectEntryEvent(e);}});const isRestoreEditableTarget=target=>!!target?.closest?.('input, textarea, select, [contenteditable="true"], [contenteditable=""]');const isRestoreNoSelectTarget=e=>!!e?.target?.closest?.('.mmm-restore-card')&&!isRestoreEditableTarget(e.target);let restoreShiftDown=false;let restoreNoSelectUntil=0;const clearRestoreTextSelection=()=>{try{const active=document.activeElement;if(active&&isRestoreEditableTarget(active))return;const sel=window.getSelection?.();if(sel&&sel.rangeCount)sel.removeAllRanges();}catch(_){}};const markRestoreNoSelect=()=>{restoreNoSelectUntil=Date.now()+650;clearRestoreTextSelection();};layer.addEventListener('mousedown',e=>{if((e.shiftKey||restoreShiftDown)&&isRestoreNoSelectTarget(e)){e.preventDefault();markRestoreNoSelect();}},true);layer.addEventListener('selectstart',e=>{if((e.shiftKey||restoreShiftDown)&&isRestoreNoSelectTarget(e)){e.preventDefault();markRestoreNoSelect();}},true);layer.addEventListener('mouseup',e=>{if((e.shiftKey||restoreShiftDown)&&isRestoreNoSelectTarget(e))markRestoreNoSelect();},true);document.addEventListener('keydown',e=>{if(e.key==='Shift')restoreShiftDown=true;if(e.key==='Escape'&&layer.classList.contains('open'))closePanel();},true);document.addEventListener('keyup',e=>{if(e.key==='Shift')restoreShiftDown=false;},true);document.addEventListener('selectionchange',()=>{if(layer.classList.contains('open')&&(restoreShiftDown||Date.now()<restoreNoSelectUntil))clearRestoreTextSelection();},true);}
-function openPanel(){ensureDom();cleanupMode=false;document.getElementById('mmm-restore-layer')?.classList.add('open');renderList();setPanelStatus('','');}
+function openPanel(){window.saveMapQuietly?.();ensureDom();cleanupMode=false;document.getElementById('mmm-restore-layer')?.classList.add('open');renderList();setPanelStatus('','');}
 function closePanel(){document.getElementById('mmm-restore-layer')?.classList.remove('open');cleanupMode=false;cleanupPreviewIds=[];}
 function ensureToolbar(){const tb=document.getElementById('tb');if(!tb||document.getElementById('mmm-browser-save'))return;const group=document.createElement('div');group.className='tb-group tb-save-restore-group';group.innerHTML=`<span class="tb-label" data-en="SAVE">保存・復元</span><div class="tb-row"><button id="mmm-browser-save" class="primary-action" type="button">ブラウザに保存</button><button id="mmm-restore-open" type="button">保存済み一覧</button><button id="mmm-json-load" type="button">JSONを一覧に追加</button><button id="mmm-cleanup-open" type="button">整理</button></div><span id="mmm-last-saved-chip" class="mmm-restore-lastsave"></span>`;tb.appendChild(group);document.getElementById('mmm-browser-save')?.addEventListener('click',saveCurrentToBrowser);document.getElementById('mmm-restore-open')?.addEventListener('click',openPanel);document.getElementById('mmm-json-load')?.addEventListener('click',()=>{ensureDom();document.getElementById('mmm-json-file-input')?.click();});document.getElementById('mmm-cleanup-open')?.addEventListener('click',openCleanupMode);updateLastSavedChip();}
 function blockProtectedAutosavePayload(value){try{const p=JSON.parse(String(value||''));if((p?.state?.nodes?.length||0)>1)return false;const title=String(p?.mapTitle||p?.state?.meta?.title||'').trim();const first=String(p?.state?.nodes?.[0]?.label||'').trim();if(isProtectedSampleTitle(title)||(!title&&isProtectedSampleTitle(first))){return true;}return false;}catch(_){return false;}}
 function installAutosaveGuard(){try{const proto=Storage&&Storage.prototype;if(!proto||proto.__mmmSampleAutosaveGuard)return;const original=proto.setItem;Object.defineProperty(proto,'__mmmSampleAutosaveGuard',{value:true});proto.setItem=function(key,value){if(String(key)===AUTOSAVE_KEY&&blockProtectedAutosavePayload(value)){return undefined;}return original.apply(this,arguments);};const raw=localStorage.getItem(AUTOSAVE_KEY);if(raw&&blockProtectedAutosavePayload(raw))localStorage.removeItem(AUTOSAVE_KEY);}catch(_){} }
-function boot(){ensureToolbar();ensureDom();installAutosaveGuard();updateLastSavedChip();try{window.MmmSaveRestoreLibrary={save:saveCurrentToBrowser,open:openPanel,cleanup:openCleanupMode,read:readLib,write:writeLib};}catch(_){} }
+function boot(){ensureToolbar();ensureDom();installAutosaveGuard();updateLastSavedChip();try{window.MmmSaveRestoreLibrary={save:saveCurrentToBrowser,open:openPanel,cleanup:openCleanupMode,read:readLib,write:writeLib,noteSaved:(ts,title)=>{saveLastSaved(ts,title);updateLastSavedChip();}};}catch(_){} }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
 })();
 </script>
@@ -7492,22 +7518,76 @@ if(window.__MMM_PREVIOUS_RESTORE_LITE_APPLIED__)return;
 window.__MMM_PREVIOUS_RESTORE_LITE_APPLIED__=true;
 const K='mindmap_autosave_v2';
 // touched: このタブで書き換えた / known: このタブが最後に読み書きした保存の時刻
-// mapId: どのマップの保存か。違うマップの上に書くときは、先に「一覧」へ移す
+// mapId: どのマップか。一覧の1枚と対応する
+// seen: このタブが最後に読み書きした、一覧側の時刻 / base: そのときの内容
 const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
-let timer=0,touched=false,known=0,mapId=newId();
-function keepInList(p){
-const lib=window.MmmSaveRestoreLibrary?.read();
-if(!lib) return;
-const id='auto_'+(p.mapId||'first'), data={schemaVersion:'1.0',...p.state};
-const title=p.state.meta?.title||p.state.nodes[0].label||'無題マップ';
-const same=x=>JSON.stringify([x?.nodes,x?.edges]);
-// 同じ内容を自分で保存してあれば、重ねて残さない
-if(lib.items.some(x=>x.id!==id && same(x.data)===same(data))) return;
-lib.items=[{id,source:'browser',mapTitle:title,fileName:`${title}.json`,nodeCount:data.nodes.length,edgeCount:data.edges.length,updatedAt:p.savedAt,loadedAt:p.savedAt,savedAt:p.savedAt,data},...lib.items.filter(x=>x.id!==id)];
-window.MmmSaveRestoreLibrary.write(lib);
+let timer=0,touched=false,known=0,mapId=newId(),seen={},base='',warned=false;
+const library=()=>window.MmmSaveRestoreLibrary;
+const entryId=id=>/^(auto|browser)_/.test(id)?id:'auto_'+id;
+const contentOf=(ns,es,m)=>JSON.stringify([ns,es,m.title||'',m.layoutMode||'']);
+const content=()=>contentOf(currentNodes(),edges,meta);
+const isBlank=list=>!list.length || (list.length===1 && list[0].label==='サンプル' && !list[0].subtext);
+function putInList(id,state,at){
+const lib=library().read();
+const title=String(state.meta?.title||state.nodes[0].label||'').replace(/\s+/g,' ').trim()||'無題マップ';
+const old=lib.items.find(x=>x.id===id);
+lib.items=[{...(old||{}),id,source:'browser',mapTitle:title,fileName:`${title.replace(/[\\/:*?"<>|]/g,'_')}.json`,nodeCount:state.nodes.length,edgeCount:state.edges.length,updatedAt:at,loadedAt:old?.loadedAt||at,savedAt:at,data:{schemaVersion:'1.0',...state}},...lib.items.filter(x=>x.id!==id)];
+library().write(lib);
+library().noteSaved(at,title);
 }
-window.beginNewMap=function(){ clearTimeout(timer); mapId=newId(); touched=false; known=0; };
+// 履歴の持ち主を付け替える
+function retag(from,to,title){
+const f=x=>{ const p=JSON.parse(x); if(p.mapId!==from) return x; p.mapId=to; if(title) p.meta.title=title; return JSON.stringify(p); };
+undoStack=undoStack.map(f); redoStack=redoStack.map(f);
+}
+// 箱が2つ以上になったら一覧に載せ、以後は同じ1枚を更新する
+function syncList(state,at,force){
+if(!library()) return false;
+const now=contentOf(state.nodes,state.edges,state.meta);
+const old=library().read().items.find(x=>x.id===entryId(mapId));
+const first=!seen[mapId];
+if(!force && !old && state.nodes.length<2) return false;
+if(!force && !first && now===base) return true;
+if(old && !first && old.updatedAt!==seen[mapId]){
+const from=mapId; mapId=newId(); retag(from,mapId);
+showToast('別のタブでも編集されていたため、別のマップとして残しました','warn');
+}
+putInList(entryId(mapId),state,at);
+seen[mapId]=at; base=now;
+return true;
+}
+window.currentMapId=()=>mapId;
+window.beginNewMap=function(){ save(); clearTimeout(timer); mapId=newId(); touched=false; known=0; base=''; };
 window.lastMapSavedAt=()=>stored()?.savedAt;
+window.saveMapQuietly=()=>save();
+window.saveMapNow=function(){
+const app=document.getElementById('app');
+if(app.dataset.bootSource==='share') saveSharedUrlAsCurrentMap();
+touched=true;
+return save(true);
+};
+window.saveMapAs=function(title){
+save();
+const from=mapId;
+mapId=newId(); base='';
+retag(from,mapId,title);
+meta.title=title;
+document.getElementById('map-title').value=title;
+updateDocumentTitle();
+return window.saveMapNow();
+};
+window.isMapUnlisted=()=>!isBlank(currentNodes()) && !library()?.read().items.some(x=>x.id===entryId(mapId));
+// 一覧の1枚を開いたあとに呼ぶ
+window.bindMap=function(id,at){
+clearTimeout(timer);
+mapId=id; seen[id]=at; base=content(); touched=true;
+save();
+};
+window.returnToMap=function(id){
+if(!id || id===mapId) return;
+save();
+mapId=id; base='';
+};
 function stored(){try{const p=JSON.parse(localStorage.getItem(K)||'null');return p?.state?.nodes?.length?p:null}catch(e){return null}}
 // 書きかけの文字も含める
 function currentNodes(){
@@ -7516,29 +7596,42 @@ const value=tidyLabel(document.getElementById('inline-editor').value);
 if(!value) return inlineEdit.fresh ? nodes.filter(n=>n.id!==inlineEdit.id) : nodes;
 return nodes.map(n=>n.id===inlineEdit.id ? {...n,label:value} : n);
 }
-function save(){
+function save(force=false){
 clearTimeout(timer);
 // 共有URLで開いたマップは、自分の続きを上書きしない
 const app=document.getElementById('app');
-if(app.dataset.bootPhase!=='ready' || app.dataset.bootSource==='share') return;
+if(app.dataset.bootPhase!=='ready' || app.dataset.bootSource==='share') return false;
 const before=stored();
 // 別のタブが新しく保存していたら、見ているだけのタブでは触らない
-if(!touched && before?.savedAt!==known) return;
+if(!touched && before?.savedAt!==known) return false;
 const other=before && (before.mapId||'first')!==mapId;
 const list=currentNodes(), ids=new Set(list.map(n=>n.id));
 try{
-if(!list.length || (list.length===1 && list[0].label==='サンプル' && !list[0].subtext)){
+if(isBlank(list) && !force){
 if(touched && !other) localStorage.removeItem(K);
-}else{
-if(other) keepInList(before);
-const savedAt=Date.now();
-localStorage.setItem(K,JSON.stringify({savedAt,mapId,appVersion:typeof APP_VERSION!=='undefined'?APP_VERSION:'',mapTitle:meta.title||'',state:{nodes:list,edges:edges.filter(e=>ids.has(e.from)&&ids.has(e.to)),nid,meta},viewport:{vx,vy,vs,w:cw.clientWidth,h:cw.clientHeight},selection:{activeNodeId}}));
-known=savedAt;
-}
 touched=false;
-}catch(e){}
+return false;
 }
-function schedule(){ touched=true; clearTimeout(timer); timer=setTimeout(save,700); }
+// 以前の版で書いたまま、一覧に載っていないもの
+if(other && !before.listed && before.state.nodes.length>1){
+const id=entryId(before.mapId||'first');
+if(!library().read().items.some(x=>x.id===id || sameMap(x.data,before.state))) putInList(id,before.state,before.savedAt);
+}
+const savedAt=Date.now();
+const state={nodes:list,edges:edges.filter(e=>ids.has(e.from)&&ids.has(e.to)),nid,meta};
+const listed=syncList(state,savedAt,force);
+localStorage.setItem(K,JSON.stringify({savedAt,mapId,listed,appVersion:typeof APP_VERSION!=='undefined'?APP_VERSION:'',mapTitle:meta.title||'',state,viewport:{vx,vy,vs,w:cw.clientWidth,h:cw.clientHeight},selection:{activeNodeId}}));
+known=savedAt;
+touched=false; warned=false;
+markSaved();
+return true;
+}catch(e){
+if(!warned || force){ warned=true; showToast('保存できませんでした。一覧の古いマップを消すと保存できます','warn'); }
+return false;
+}
+}
+const sameMap=(a,b)=>JSON.stringify([a?.nodes,a?.edges])===JSON.stringify([b?.nodes,b?.edges]);
+function schedule(){ touched=true; clearTimeout(timer); timer=setTimeout(()=>save(),700); }
 window.resumeLastMap=function(){
 const p=stored();
 if(!p) return false;
@@ -7557,6 +7650,11 @@ renderNow();
 markSaved();
 known=p.savedAt;
 mapId=p.mapId||'first';
+const items=library()?.read().items||[];
+const entry=items.find(x=>x.id===entryId(mapId)) || items.find(x=>sameMap(x.data,p.state));
+if(entry){ mapId=entry.id; seen[mapId]=entry.updatedAt; }
+else if(p.listed) seen[mapId]=p.savedAt;
+base=content();
 touched=false;
 clearTimeout(timer);
 return true;
@@ -7564,14 +7662,16 @@ return true;
 };
 // 一覧やJSONから別のマップを開くときも、いまの内容を「一覧」へ残す
 const replace=replaceMapData;
-replaceMapData=function(){ save(); mapId=newId(); return replace.apply(this,arguments); };
+replaceMapData=function(){ save(); const out=replace.apply(this,arguments); mapId=newId(); base=''; return out; };
 const mark=markDirty;
 markDirty=function(){ mark.apply(this,arguments); schedule(); };
 document.addEventListener('input',schedule,{capture:true,passive:true});
 document.addEventListener('change',schedule,{capture:true,passive:true});
+// 箱を動かしている途中で保存が済んでいたら、離したあとにもう一度
+document.addEventListener('pointerup',()=>setTimeout(()=>{ if(content()!==base) schedule(); }),true);
 document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='hidden') save(); },true);
-window.addEventListener('pagehide',save,true);
-window.addEventListener('beforeunload',save,true);
+window.addEventListener('pagehide',()=>save(),true);
+window.addEventListener('beforeunload',()=>save(),true);
 })();
 </script><script id="patch-v1-9-16-remove-outliner">
 (function(){
@@ -8370,20 +8470,23 @@ body::before,body::after,#app::before,#cw::before,#cw::after,#tb::before{display
 #app #tb #map-title.required-empty{border-color:var(--c-line) !important}
 #app #tb #map-title::placeholder{color:var(--c-sub) !important;font-weight:500}
 #app #tb :focus-visible,#cw :focus-visible{outline:2px solid var(--c-focus) !important;outline-offset:-2px}
-#resume-dialog{margin:auto;width:min(380px,calc(100vw - 32px));box-sizing:border-box;padding:24px;border:1px solid #d9cfba;border-radius:6px;background:#fffdf8;color:#2b2a27;box-shadow:0 6px 18px rgba(60,45,15,.16);font-family:var(--font-ui-ja)}
-#resume-dialog::backdrop{background:rgba(60,48,24,.22)}
-#resume-dialog h2{margin:0 0 16px;font-size:17px;line-height:24px;font-weight:700}
-#resume-dialog p{margin:0 0 24px;font-size:14px;line-height:24px}
-#resume-dialog p strong{display:block;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#resume-dialog p span{color:#6b6353;font-size:13px}
-#resume-dialog div{display:flex;justify-content:flex-end;gap:8px}
-#resume-dialog button{min-height:40px;padding:0 16px;border:1px solid #d9cfba;border-radius:4px;background:#fffdf8;color:#2b2a27;font:500 14px/1 var(--font-ui-ja);cursor:pointer}
-#resume-dialog button[value=resume]{background:#2b2a27;border-color:#2b2a27;color:#fffdf8}
-#resume-dialog button:focus-visible{outline:2px solid #a8481c;outline-offset:2px}
-html[data-theme="dark"] #resume-dialog{background:#24231f;border-color:#4a463c;color:#f1ecdf}
-html[data-theme="dark"] #resume-dialog p span{color:#b8b09d}
-html[data-theme="dark"] #resume-dialog button{background:#24231f;border-color:#5a5547;color:#f1ecdf}
-html[data-theme="dark"] #resume-dialog button[value=resume]{background:#f1ecdf;border-color:#f1ecdf;color:#24231f}
+:is(#resume-dialog,#save-as-dialog){margin:auto;width:min(380px,calc(100vw - 32px));box-sizing:border-box;padding:24px;border:1px solid #d9cfba;border-radius:6px;background:#fffdf8;color:#2b2a27;box-shadow:0 6px 18px rgba(60,45,15,.16);font-family:var(--font-ui-ja)}
+:is(#resume-dialog,#save-as-dialog)::backdrop{background:rgba(60,48,24,.22)}
+:is(#resume-dialog,#save-as-dialog) h2{margin:0 0 16px;font-size:17px;line-height:24px;font-weight:700}
+:is(#resume-dialog,#save-as-dialog) p{margin:0 0 24px;font-size:14px;line-height:24px}
+:is(#resume-dialog,#save-as-dialog) p strong{display:block;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+:is(#resume-dialog,#save-as-dialog) p span{color:#6b6353;font-size:13px}
+:is(#resume-dialog,#save-as-dialog) div{display:flex;justify-content:flex-end;gap:8px}
+:is(#resume-dialog,#save-as-dialog) button{min-height:40px;padding:0 16px;border:1px solid #d9cfba;border-radius:4px;background:#fffdf8;color:#2b2a27;font:500 14px/1 var(--font-ui-ja);cursor:pointer}
+:is(#resume-dialog,#save-as-dialog) button:is([value=resume],[value=save]){background:#2b2a27;border-color:#2b2a27;color:#fffdf8}
+:is(#resume-dialog,#save-as-dialog) button:focus-visible{outline:2px solid #a8481c;outline-offset:2px}
+html[data-theme="dark"] :is(#resume-dialog,#save-as-dialog){background:#24231f;border-color:#4a463c;color:#f1ecdf}
+html[data-theme="dark"] :is(#resume-dialog,#save-as-dialog) p span{color:#b8b09d}
+html[data-theme="dark"] :is(#resume-dialog,#save-as-dialog) button{background:#24231f;border-color:#5a5547;color:#f1ecdf}
+html[data-theme="dark"] :is(#resume-dialog,#save-as-dialog) button:is([value=resume],[value=save]){background:#f1ecdf;border-color:#f1ecdf;color:#24231f}
+#save-as-dialog input{display:block;width:100%;box-sizing:border-box;height:40px;margin:0 0 24px;padding:0 12px;border:1px solid #d9cfba;border-radius:4px;background:#fff;color:#2b2a27;font:400 16px/1.5 var(--font-ui-ja)}
+#save-as-dialog input:focus-visible{outline:2px solid #a8481c;outline-offset:1px}
+html[data-theme="dark"] #save-as-dialog input{background:#1c1b18;border-color:#5a5547;color:#f1ecdf}
 #cw #inline-editor:focus-visible,#cw:focus,#cw:focus-visible{outline:none !important}
 #tb .tb-gap{flex:1 1 12px}
 #tb .tb-sep{flex:0 0 1px;height:20px;margin:0 6px;background:var(--c-line)}
@@ -8472,6 +8575,7 @@ html[data-theme="paper"] body .mmm-restore-card :is(span,div,small){opacity:1 !i
 html[data-theme="paper"] body .mmm-restore-card span{background:none !important;border-color:#d9cfba !important;box-shadow:none !important;border-radius:4px !important;color:#665f54 !important}
 #cw .hud-chip{white-space:nowrap;max-width:none !important}#cw #focus-chip-clear{min-height:28px !important;padding:0 8px !important;border:1px solid var(--c-line) !important;background:none !important;border-radius:4px !important;clip-path:none !important;box-shadow:none !important;white-space:nowrap}
 @media (max-width:1240px){#app #tb #mmm-last-saved-chip{display:none !important}#app #tb #map-title{width:170px !important;flex-basis:170px}#app #tb button,#app #tb summary{padding:0 8px !important}#app #tb select{max-width:130px}}
+@media (max-width:1080px){#app #tb button,#app #tb summary{padding:0 4px !important}#app #tb #mmm-browser-save{padding:0 10px !important}}
 /* データパネル：閉じている間は見えず、フォーカスも当たらない */
 #app #main,#app #main #cw{overflow:hidden !important;overflow:clip !important}
 html body #app #main #io-wrap{--io-w:min(400px,44vw);width:0 !important;min-width:0 !important;overflow:hidden !important;overflow:clip !important;visibility:hidden;border:0 !important;background:var(--c-card) !important;box-shadow:none !important;transition:width .2s ease,visibility 0s .2s !important}
@@ -8559,7 +8663,7 @@ const items=[
 $('mmm-restore-open'),$('map-title'),sep(),$('b-undo'),$('b-redo'),sep(),$('b-add'),$('b-edge'),sep(),$('layout-mode'),$('b-auto'),gap,
 menu('m-view','表示',[row('hide-done-toggle'),row('show-created-at-toggle'),check('numbers-toggle','番号を表示',viewPrefs.numbers,v=>setViewPref('numbers',v)),row('presentation-toggle'),check('dark-toggle','暗い表示',viewPrefs.theme==='dark',v=>setViewPref('theme',v?'dark':'paper')),'-',button('b-fit-view','全体を見る',()=>fitV()),$('b-expand-all'),$('b-branch-focus'),'-',$('b-color-depth'),$('b-color-branch')]),
 menu('m-out','書き出し・読み込み',[copyText,$('b-png'),$('png-export-inline'),button('b-data','データ（JSON・テキスト）',()=>setIoOpen(!appEl.classList.contains('io-open'))),'-',$('mmm-json-load'),button('b-pocket','PL取込',()=>$('pocket-lite-import-launcher')?.click()),'-',$('mmm-cleanup-open'),$('b-clear')]),
-$('mmm-last-saved-chip'),$('mmm-browser-save')
+$('mmm-last-saved-chip'),button('b-save-as','別名保存',()=>askSaveAs()),$('mmm-browser-save')
 ];
 stash.append(...tb.childNodes);
 tb.append(...items.filter(Boolean),stash);
