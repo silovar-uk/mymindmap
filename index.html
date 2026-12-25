@@ -5865,14 +5865,57 @@ else{ setSharedUrlBanner(false); try{ history.replaceState(null,'',getCleanUrlWi
 }
 startNewMap();
 }
+function whenLabel(ts){
+const at=new Date(ts||Date.now()), now=new Date();
+const day=t=>new Date(t.getFullYear(),t.getMonth(),t.getDate()).getTime();
+const ago=Math.round((day(now)-day(at))/864e5);
+const date=ago===0?'今日':ago===1?'昨日':`${at.getFullYear()===now.getFullYear()?'':at.getFullYear()+'/'}${at.getMonth()+1}/${at.getDate()}`;
+return `${date} ${at.getHours()}:${String(at.getMinutes()).padStart(2,'0')}`;
+}
+// いまのマップの縮小図
+function mapThumb(){
+const list=getVisibleNodes();
+if(!list.length) return null;
+const pad=GRID;
+const x0=Math.min(...list.map(n=>n.x-n.w/2))-pad, x1=Math.max(...list.map(n=>n.x+n.w/2))+pad;
+const y0=Math.min(...list.map(n=>n.y-n.h/2))-pad, y1=Math.max(...list.map(n=>n.y+n.h/2))+pad;
+// 小さなマップを引き伸ばしすぎない
+const w=Math.max(x1-x0,560), h=Math.max(y1-y0,210);
+const svg=svgEl('svg',{viewBox:`${(x0+x1-w)/2} ${(y0+y1-h)/2} ${w} ${h}`,'aria-hidden':'true'});
+const at=new Map(list.map(n=>[n.id,n]));
+const thin=Math.max(1.75,Math.max(w/390,h/150)*.9);
+edges.forEach(e=>{
+const f=at.get(e.from), t=at.get(e.to);
+if(f && t) svgEl('path',{d:getPathInfo(f,t).d,fill:'none',stroke:resolvePaint(t).edge||resolvePaint(t).line,'stroke-width':thin,'stroke-opacity':.8},svg);
+});
+list.forEach(n=>{
+const c=resolvePaint(n), k=getCardLayout(n);
+svgEl('rect',{x:n.x-n.w/2,y:n.y-n.h/2,width:n.w,height:n.h,rx:5,fill:c.fill,stroke:c.rule||c.line,'stroke-width':thin*.7,'stroke-opacity':.7},svg);
+k.titleLines.forEach((line,i)=>{ svgEl('text',{x:n.x-n.w/2+NODE_INNER_PAD_X,y:n.y-n.h/2+GRID/2+k.row*(i+.5),'font-size':k.fontSize,'font-weight':k.weight,'dominant-baseline':'central',fill:c.ink},svg).textContent=line; });
+});
+return svg;
+}
 function askResume(){
 const d=document.createElement('dialog');
 d.id='resume-dialog';
 d.setAttribute('aria-labelledby','resume-title');
-const at=new Date(window.lastMapSavedAt()||Date.now());
-d.innerHTML=`<h2 id="resume-title">前回の途中から再開しますか？</h2><p><strong></strong><span></span></p><div><button type="button" value="new">新規で開く</button><button type="button" value="resume" autofocus>再開する</button></div>`;
-d.querySelector('strong').textContent=meta.title||nodes[0]?.label||'無題のマップ';
-d.querySelector('span').textContent=`${at.getMonth()+1}/${at.getDate()} ${at.getHours()}:${String(at.getMinutes()).padStart(2,'0')}　${nodes.length}件`;
+const recent=window.recentMaps?.()||[];
+d.innerHTML=`<h2 id="resume-title">前回の続き</h2><button type="button" class="resume-last" value="resume" autofocus><strong></strong><span></span><b>再開する</b></button>${recent.length?'<h3>最近のマップ</h3><ul></ul>':''}<div><button type="button" value="new">新規で開く</button></div>`;
+const last=d.querySelector('.resume-last');
+const thumb=mapThumb();
+if(thumb) last.prepend(thumb);
+last.querySelector('strong').textContent=oneLine(meta.title||nodes[0]?.label||'')||'無題のマップ';
+last.querySelector('span').textContent=`${whenLabel(window.lastMapSavedAt())}　${nodes.length}件`;
+recent.forEach(x=>{
+const b=document.createElement('button');
+b.type='button'; b.value=x.id;
+b.append(document.createElement('strong'),document.createElement('span'));
+b.firstChild.textContent=x.mapTitle||'無題のマップ';
+b.lastChild.textContent=whenLabel(x.updatedAt);
+const li=document.createElement('li');
+li.append(b);
+d.querySelector('ul').append(li);
+});
 // 開いている間は、後ろのマップにキー操作を渡さない
 const hold=e=>{ if(d.open) e.stopImmediatePropagation(); };
 ['keydown','paste','copy'].forEach(t=>window.addEventListener(t,hold,true));
@@ -5880,7 +5923,9 @@ d.addEventListener('click',e=>{ const v=e.target.closest('button')?.value; if(v)
 d.addEventListener('close',()=>{
 ['keydown','paste','copy'].forEach(t=>window.removeEventListener(t,hold,true));
 d.remove();
-if(d.returnValue==='new') startNewMap(); else focusCanvasForShortcuts();
+const v=d.returnValue;
+if(v==='new') startNewMap();
+else{ if(v && v!=='resume') window.MmmSaveRestoreLibrary.openMap(v); focusCanvasForShortcuts(); }
 });
 document.body.appendChild(d);
 d.showModal();
@@ -5917,13 +5962,16 @@ url.searchParams.delete('new');
 try{ history.replaceState(null,'',url); }catch(_err){}
 if(!loadedFromUrl){ fresh=true; window.beginNewMap?.(); }
 }
-if(!loadedFromUrl && !fresh && window.resumeLastMap?.()){
+const reloaded=window.reloadedMap?.()||'';
+if(reloaded==='new') fresh=true;
+const resumed=!loadedFromUrl && !fresh && window.resumeLastMap?.(reloaded);
+if(resumed){
 setStartSceneOpen(false);
 updateUndoUI();
 boot.source='resume';
 boot.phase='ready';
 updateBootState(boot);
-askResume();
+if(resumed==='same') focusCanvasForShortcuts(); else askResume();
 return;
 }
 boot.phase='drawing';
@@ -6861,7 +6909,7 @@ function closePanel(){document.getElementById('mmm-restore-layer')?.classList.re
 function ensureToolbar(){const tb=document.getElementById('tb');if(!tb||document.getElementById('mmm-browser-save'))return;const group=document.createElement('div');group.className='tb-group tb-save-restore-group';group.innerHTML=`<span class="tb-label" data-en="SAVE">保存・復元</span><div class="tb-row"><button id="mmm-browser-save" class="primary-action" type="button">ブラウザに保存</button><button id="mmm-restore-open" type="button">保存済み一覧</button><button id="mmm-json-load" type="button">JSONを一覧に追加</button><button id="mmm-cleanup-open" type="button">整理</button></div><span id="mmm-last-saved-chip" class="mmm-restore-lastsave"></span>`;tb.appendChild(group);document.getElementById('mmm-browser-save')?.addEventListener('click',saveCurrentToBrowser);document.getElementById('mmm-restore-open')?.addEventListener('click',openPanel);document.getElementById('mmm-json-load')?.addEventListener('click',()=>{ensureDom();document.getElementById('mmm-json-file-input')?.click();});document.getElementById('mmm-cleanup-open')?.addEventListener('click',openCleanupMode);updateLastSavedChip();}
 function blockProtectedAutosavePayload(value){try{const p=JSON.parse(String(value||''));if((p?.state?.nodes?.length||0)>1)return false;const title=String(p?.mapTitle||p?.state?.meta?.title||'').trim();const first=String(p?.state?.nodes?.[0]?.label||'').trim();if(isProtectedSampleTitle(title)||(!title&&isProtectedSampleTitle(first))){return true;}return false;}catch(_){return false;}}
 function installAutosaveGuard(){try{const proto=Storage&&Storage.prototype;if(!proto||proto.__mmmSampleAutosaveGuard)return;const original=proto.setItem;Object.defineProperty(proto,'__mmmSampleAutosaveGuard',{value:true});proto.setItem=function(key,value){if(String(key)===AUTOSAVE_KEY&&blockProtectedAutosavePayload(value)){return undefined;}return original.apply(this,arguments);};const raw=localStorage.getItem(AUTOSAVE_KEY);if(raw&&blockProtectedAutosavePayload(raw))localStorage.removeItem(AUTOSAVE_KEY);}catch(_){} }
-function boot(){ensureToolbar();ensureDom();installAutosaveGuard();updateLastSavedChip();try{window.MmmSaveRestoreLibrary={save:saveCurrentToBrowser,open:openPanel,cleanup:openCleanupMode,read:readLib,write:writeLib,noteSaved:(ts,title)=>{saveLastSaved(ts,title);updateLastSavedChip();}};}catch(_){} }
+function boot(){ensureToolbar();ensureDom();installAutosaveGuard();updateLastSavedChip();try{window.MmmSaveRestoreLibrary={save:saveCurrentToBrowser,open:openPanel,cleanup:openCleanupMode,read:readLib,write:writeLib,openMap:restoreEntry,noteSaved:(ts,title)=>{saveLastSaved(ts,title);updateLastSavedChip();}};}catch(_){} }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
 })();
 </script>
@@ -7584,7 +7632,7 @@ window.beginNewMap=function({keep=true}={}){
 const unlisted=window.isMapUnlisted();
 if(keep && unlisted) window.saveMapNow(); else save();
 if(!keep && unlisted && (stored()?.mapId||'')===mapId) localStorage.removeItem(K);
-clearTimeout(timer); mapId=newId(); touched=false; known=0; base=''; showSaveState('');
+clearTimeout(timer); mapId=newId(); touched=false; known=0; base=''; rememberTab('new'); showSaveState('');
 };
 let saveState='';
 window.showSaveState=function(v=saveState){
@@ -7592,7 +7640,7 @@ saveState=v;
 const chip=document.getElementById('mmm-last-saved-chip');
 if(chip){ chip.textContent=v; chip.dataset.failed=String(v==='未保存'); }
 };
-window.lastMapSavedAt=()=>stored()?.savedAt;
+window.lastMapSavedAt=()=>resumedAt;
 window.saveMapQuietly=()=>save();
 window.saveMapNow=function(){
 const app=document.getElementById('app');
@@ -7659,6 +7707,7 @@ const listed=syncList(state,savedAt,force);
 localStorage.setItem(K,JSON.stringify({savedAt,mapId,listed,appVersion:typeof APP_VERSION!=='undefined'?APP_VERSION:'',mapTitle:meta.title||'',state,viewport:{vx,vy,vs,w:cw.clientWidth,h:cw.clientHeight},selection:{activeNodeId}}));
 known=savedAt;
 touched=false; warned=false;
+rememberTab(mapId);
 markSaved();
 showSaveState('保存済み');
 return true;
@@ -7670,8 +7719,30 @@ return false;
 }
 const sameMap=(a,b)=>JSON.stringify([a?.nodes,a?.edges])===JSON.stringify([b?.nodes,b?.edges]);
 function schedule(){ touched=true; if(saveState!=='未保存' && content()!==base && !isBlank(currentNodes())) showSaveState('保存中'); clearTimeout(timer); timer=setTimeout(()=>save(),700); }
-window.resumeLastMap=function(){
-const p=stored();
+// このタブで開いているマップ。読み直したときに、同じものから続ける
+const TAB='mindmap_tab_map';
+function rememberTab(v){ try{ sessionStorage.setItem(TAB,v); }catch(_e){} }
+window.reloadedMap=function(){
+try{ return performance.getEntriesByType('navigation')[0]?.type==='reload' ? sessionStorage.getItem(TAB)||'' : ''; }catch(_e){ return ''; }
+};
+const fromEntry=x=>({savedAt:x.updatedAt,mapId:x.id,listed:true,state:x.data});
+function lastMap(want){
+const items=(library()?.read().items||[]).filter(x=>x?.data?.nodes?.length);
+const slot=stored();
+const same=slot && entryId(slot.mapId||'first');
+if(want && same!==entryId(want)){
+const x=items.find(x=>x.id===entryId(want));
+if(x) return fromEntry(x);
+}
+// 一覧から消したマップは勧めない
+if(slot && !(slot.listed && !items.some(x=>x.id===same))) return slot;
+const latest=items.sort((a,b)=>b.updatedAt-a.updatedAt)[0];
+return latest ? fromEntry(latest) : null;
+}
+window.recentMaps=(n=2)=>(library()?.read().items||[]).filter(x=>x?.data?.nodes?.length && x.id!==entryId(mapId)).sort((a,b)=>b.updatedAt-a.updatedAt).slice(0,n);
+let resumedAt=0;
+window.resumeLastMap=function(want=''){
+const p=lastMap(want);
 if(!p) return false;
 try{
 restoreState(p.state);
@@ -7686,7 +7757,7 @@ if(!inView) fitV();
 if(nb(p.selection?.activeNodeId)) setSingleSelection(p.selection.activeNodeId);
 renderNow();
 markSaved();
-known=p.savedAt;
+known=resumedAt=p.savedAt;
 mapId=p.mapId||'first';
 const items=library()?.read().items||[];
 const entry=items.find(x=>x.id===entryId(mapId)) || items.find(x=>sameMap(x.data,p.state));
@@ -7695,8 +7766,9 @@ else if(p.listed) seen[mapId]=p.savedAt;
 base=content();
 touched=false;
 clearTimeout(timer);
+rememberTab(mapId);
 showSaveState('保存済み');
-return true;
+return want && entryId(want)===entryId(mapId) ? 'same' : 'last';
 }catch(e){ console.warn('resume failed',e); return false; }
 };
 // 一覧やJSONから別のマップを開くときも、いまの内容を「一覧」へ残す
@@ -8524,6 +8596,27 @@ html[data-theme="dark"] :is(#resume-dialog,#save-as-dialog,#same-name-dialog) p 
 html[data-theme="dark"] :is(#resume-dialog,#save-as-dialog,#same-name-dialog) button{background:#24231f;border-color:#5a5547;color:#f1ecdf}
 html[data-theme="dark"] :is(#resume-dialog,#save-as-dialog,#same-name-dialog) button:is([value=resume],[value=save],[value=copy]){background:#f1ecdf;border-color:#f1ecdf;color:#24231f}
 #mmm-last-saved-chip[data-failed=true]{color:#a8481c !important;font-weight:700 !important}
+#resume-dialog{width:min(440px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto}
+#resume-dialog button.resume-last{display:grid;grid-template-columns:1fr auto;gap:0 16px;width:100%;height:auto;padding:0 0 16px;overflow:hidden;text-align:left;white-space:normal;background:#fffdf8;border-color:#cdbf9f;color:#2b2a27}
+#resume-dialog .resume-last svg{grid-column:1/-1;display:block;width:100%;height:150px;margin-bottom:16px;background:#faf6ea;border-bottom:1px solid #e6dcc6;font-family:var(--font-ui-ja)}
+#resume-dialog .resume-last strong{grid-column:1;min-width:0;padding-left:16px;font-size:17px;line-height:24px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#resume-dialog .resume-last span{grid-column:1;padding-left:16px;font-size:13px;line-height:20px;font-weight:400;color:#6b6353}
+#resume-dialog .resume-last b{grid-column:2;grid-row:2/span 2;align-self:center;margin-right:16px;padding:0 16px;line-height:40px;border-radius:4px;background:#2b2a27;color:#fffdf8;font-weight:500}
+#resume-dialog .resume-last:hover{border-color:#8c7a55}
+#resume-dialog h3{margin:24px 0 4px;font-size:13px;line-height:20px;font-weight:500;color:#6b6353}
+#resume-dialog ul{margin:0 -8px;padding:0;list-style:none}
+#resume-dialog li button{display:flex;align-items:center;gap:16px;width:100%;padding:0 8px;border-color:transparent;background:none;text-align:left}
+#resume-dialog li strong{flex:1;min-width:0;font-weight:500;line-height:24px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#resume-dialog li span{font-size:13px;font-weight:400;color:#6b6353}
+#resume-dialog li button:hover{background:#f3ecdb}
+#resume-dialog li button:focus-visible{outline-offset:-2px}
+#resume-dialog h2+.resume-last~div{margin-top:16px}
+html[data-theme="dark"] #resume-dialog button.resume-last{background:#24231f;border-color:#5a5547;color:#f1ecdf}
+html[data-theme="dark"] #resume-dialog .resume-last svg{background:#1c1b18;border-color:#4a463c}
+html[data-theme="dark"] #resume-dialog .resume-last b{background:#f1ecdf;color:#24231f}
+html[data-theme="dark"] #resume-dialog :is(h3,li span,.resume-last span){color:#b8b09d}
+html[data-theme="dark"] #resume-dialog li button{background:none;border-color:transparent}
+html[data-theme="dark"] #resume-dialog li button:hover{background:#33312b}
 #save-as-dialog input{display:block;width:100%;box-sizing:border-box;height:40px;margin:0 0 24px;padding:0 12px;border:1px solid #d9cfba;border-radius:4px;background:#fff;color:#2b2a27;font:400 16px/1.5 var(--font-ui-ja)}
 #save-as-dialog input:focus-visible{outline:2px solid #a8481c;outline-offset:1px}
 html[data-theme="dark"] #save-as-dialog input{background:#1c1b18;border-color:#5a5547;color:#f1ecdf}
