@@ -9009,7 +9009,7 @@ html body #app #io-wrap .io-label{position:absolute;width:1px;height:1px;overflo
 @media (max-width:900px){html body #app #main #io-wrap{--io-w:min(400px,100vw);position:absolute !important;right:0;top:0;bottom:0}}
 @media (prefers-reduced-motion:reduce){html body #app #main #io-wrap{transition:none !important}}
 /* スマホ：上は1段、選択中の操作は画面の下 */
-#qb-more,#m-more{display:none}
+#qb-more,#m-more,#qb-tones{display:none}
 @media (max-width:600px),(max-height:480px) and (pointer:coarse){
 body,#app{height:100dvh !important}
 #app #tb{flex-wrap:nowrap !important;gap:4px !important;padding:3px 6px !important}
@@ -9029,9 +9029,14 @@ body,#app{height:100dvh !important}
 #cw #quickbar{left:8px !important;right:8px !important;top:auto !important;bottom:8px !important;width:auto !important;max-width:none !important;padding:4px !important;overflow:visible !important}
 #cw #quickbar button{min-height:48px !important;height:48px !important;min-width:0 !important;max-width:none !important;padding:0 4px !important;font-size:14px !important;overflow:visible !important;text-overflow:clip !important}
 #cw #quickbar>button{flex:1 1 auto !important}
-#cw #quickbar>#qb-more{min-width:44px !important}
+#cw #quickbar>#qb-more,#cw #quickbar>#qb-color{min-width:44px !important}
 #cw #qb-more-pop{position:absolute;right:0;bottom:calc(100% + 6px);min-width:180px;padding:4px;background:var(--c-card);border:1px solid var(--c-line);border-radius:6px;box-shadow:0 2px 8px rgba(60,45,15,.12);display:flex;flex-direction:column}
 #cw #qb-more-pop[hidden]{display:none}
+#cw #qb-tones:not([hidden]){position:absolute;left:0;right:0;bottom:calc(100% + 6px);padding:4px;background:var(--c-card);border:1px solid var(--c-line);border-radius:6px;box-shadow:0 2px 8px rgba(60,45,15,.12);display:flex;justify-content:space-around}
+#cw #quickbar #qb-tones button{flex:1 1 44px;display:flex !important;align-items:center;justify-content:center}
+#qb-tones span{width:32px;height:32px;border-radius:50%;background:var(--tone);border:1px solid var(--tone-edge)}
+#qb-tones button[aria-pressed=true] span{outline:2px solid var(--c-ink);outline-offset:3px}
+#cw #quickbar #qb-color[aria-expanded=true]{background:var(--c-hover) !important}
 #cw #qb-more-pop button{width:100%;text-align:left !important;justify-content:flex-start !important;padding:0 14px !important}
 }
 </style>
@@ -9127,27 +9132,61 @@ bar.insertBefore(b,$('qb-delete'));
 bar.addEventListener('mousedown',e=>e.stopPropagation());
 const order=['qb-edit','qb-child','qb-sibling','qb-connect','qb-done','qb-stack-right','qb-grid-right','qb-link','qb-detail','qb-reverse','qb-delete'];
 order.forEach(id=>bar.appendChild($(id)));
+const colorButton=button('qb-color','色',()=>setTonesOpen(tones.hidden));
+bar.append(colorButton);
 const barButtons=[...bar.children];
 const morePop=document.createElement('div');
 morePop.id='qb-more-pop'; morePop.hidden=true;
 const moreButton=button('qb-more','…',()=>setBarMore(morePop.hidden));
 moreButton.setAttribute('aria-label','その他の操作');
 bar.append(moreButton,morePop);
+// 5色の丸。選んだあとも出したままにし、続けて別の箱も塗れるようにする
+const tones=document.createElement('div');
+tones.id='qb-tones'; tones.hidden=true;
+tones.setAttribute('role','group'); tones.setAttribute('aria-label','箱の色');
+const TONE_NAMES={kaki:'薄い柿',ai:'濃い藍',wakaba:'薄い若葉',sticker:'黄色'};
+TONE_ORDER.forEach(tone=>{
+const b=button('qb-tone-'+(tone||'none'),'',()=>{ setTone(tone); syncTones(); });
+b.setAttribute('aria-label',TONE_NAMES[tone]||'色なし');
+b.append(document.createElement('span'));
+tones.append(b);
+});
+bar.append(tones);
+function syncTones(){
+if(tones.hidden) return;
+const {list}=toneTargets();
+TONE_ORDER.forEach((tone,i)=>{
+const b=tones.children[i];
+const c=TONES[tone]?.[isPaper()?'paper':'dark'] || {fill:isPaper()?'#fffdf8':list[0] ? basePaint(list[0]).fill : '#141a23',edge:'var(--c-sub)'};
+b.style.setProperty('--tone',c.fill);
+b.style.setProperty('--tone-edge',c.edge);
+b.setAttribute('aria-pressed',String(!!list.length && list.every(n=>n.tone===tone)));
+});
+}
+function setTonesOpen(open){
+tones.hidden=!open;
+colorButton.setAttribute('aria-expanded',String(open));
+if(!open) return;
+setBarMore(false);
+syncTones();
+revealAboveBar();
+}
 function setBarMore(open){
 morePop.hidden=!open;
+if(open) setTonesOpen(false);
 moreButton.setAttribute('aria-expanded',String(open));
 }
 setBarMore(false);
 morePop.addEventListener('click',()=>setBarMore(false));
 document.addEventListener('pointerdown',e=>{ if(!bar.contains(e.target)) setBarMore(false); },true);
-const BAR_MAIN=['qb-edit','qb-child','qb-sibling','qb-done'];
+const BAR_MAIN=['qb-edit','qb-child','qb-sibling','qb-color'];
 let barKey='',revealTimer=null;
 // 下の操作に隠れた箱は、2回押しを待ってから見える位置まで紙を動かす
 function revealAboveBar(){
 if(!phone.matches || bar.style.display==='none' || touchPoints.size || drag || inlineEdit) return;
 const boxes=[...selectedNodeIds].map(nb).filter(Boolean).map(getScreenNodeBounds);
 if(!boxes.length) return;
-const over=Math.max(...boxes.map(b=>b.y+b.h))-(bar.offsetTop-12);
+const over=Math.max(...boxes.map(b=>b.y+b.h))-(bar.offsetTop-(tones.hidden ? 0 : tones.offsetHeight+6)-12);
 if(over>0 && Math.min(...boxes.map(b=>b.y))-over>0) moveViewportBy(0,-over);
 }
 function settleBar(){
@@ -9182,7 +9221,9 @@ window.addEventListener('keydown',e=>{ if(!/^(Shift|Control|Meta|Alt)$/.test(e.k
 updateQuickbar=function(){
 const config=(!byPointer || inlineEdit || ep.style.display==='block' || eep.style.display==='block' || mode==='edge' || drag?.moved) ? [] : getQuickbarConfig();
 barButtons.forEach(b=>{ b.style.display='none'; });
-if(!config.length){ bar.style.display='none'; bar.setAttribute('aria-hidden','true'); barKey=''; setBarMore(false); return; }
+if(!config.length){ bar.style.display='none'; bar.setAttribute('aria-hidden','true'); barKey=''; setBarMore(false); setTonesOpen(false); return; }
+if(phone.matches && !selectedEdgeId) config.splice(-1,0,{id:'qb-color',label:'色',action:'color'});
+else setTonesOpen(false);
 const folded=phone.matches && config.length>5;
 moreButton.style.display=folded ? 'block' : 'none';
 config.forEach(item=>{
@@ -9194,6 +9235,7 @@ b.className=item.tone||'';
 });
 bar.style.display='flex';
 bar.setAttribute('aria-hidden','false');
+syncTones();
 placeQuickbar();
 settleBar();
 };
