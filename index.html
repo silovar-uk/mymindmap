@@ -4519,10 +4519,101 @@ let gestureScale=1;
 cw.addEventListener('gesturestart',e=>{ e.preventDefault(); gestureScale=vs; });
 cw.addEventListener('gesturechange',e=>{
 e.preventDefault();
+if(touchPoints.size) return;
 const rb=sv.getBoundingClientRect();
 zoomViewportAt(e.clientX-rb.left,e.clientY-rb.top,gestureScale*e.scale/vs);
 });
 cw.addEventListener('gestureend',e=>e.preventDefault());
+// ---- 指での移動と拡大縮小：1本指は紙ごと動かし、2本指は指の間を中心に拡大縮小 ----
+const TOUCH_SLOP=8;
+const touchPoints=new Map();
+let touchPan=null;
+let glideFrame=0;
+function moveViewportBy(dx,dy){
+vx+=dx;
+vy+=dy;
+applyT();
+syncViewportUi();
+}
+function stopGlide(){
+const gliding=!!glideFrame;
+cancelAnimationFrame(glideFrame);
+glideFrame=0;
+return gliding;
+}
+// 指を離したあと、払った勢いのぶんだけ滑らせて止める
+function startGlide(sx,sy){
+if(Math.hypot(sx,sy)<.15 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+let last=performance.now();
+const step=now=>{
+const dt=Math.min(40,Math.max(0,now-last));
+last=now;
+moveViewportBy(sx*dt,sy*dt);
+const decay=Math.exp(-dt/220);
+sx*=decay;
+sy*=decay;
+glideFrame=Math.hypot(sx,sy)>.02 ? requestAnimationFrame(step) : 0;
+};
+glideFrame=requestAnimationFrame(step);
+}
+function touchSpan(){
+const [a,b]=[...touchPoints.values()];
+return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))};
+}
+function beginTouchMove(){
+touchPan.moved=true;
+cm.style.display='none';
+hideTooltip();
+hideWriteSpot();
+}
+sv.addEventListener('pointerdown',e=>{
+if(e.pointerType!=='touch' || touchPoints.size>=2) return;
+// 滑っている間に触れたら止めるだけにして、箱を選ばない
+if(stopGlide()) e.preventDefault();
+touchPoints.set(e.pointerId,{x:e.clientX,y:e.clientY});
+if(touchPoints.size===1) touchPan={startX:e.clientX,startY:e.clientY,moved:false,trail:[]};
+else{ beginTouchMove(); touchPan.trail=[]; }
+});
+window.addEventListener('pointermove',e=>{
+const point=touchPoints.get(e.pointerId);
+if(!point) return;
+if(touchPoints.size===2){
+const before=touchSpan();
+point.x=e.clientX;
+point.y=e.clientY;
+const after=touchSpan();
+const rb=sv.getBoundingClientRect();
+vx+=after.x-before.x;
+vy+=after.y-before.y;
+zoomViewportAt(after.x-rb.left,after.y-rb.top,after.d/before.d);
+return;
+}
+if(!touchPan.moved){
+if(Math.hypot(e.clientX-touchPan.startX,e.clientY-touchPan.startY)<TOUCH_SLOP) return;
+beginTouchMove();
+}
+moveViewportBy(e.clientX-point.x,e.clientY-point.y);
+point.x=e.clientX;
+point.y=e.clientY;
+touchPan.trail.push({x:point.x,y:point.y,t:e.timeStamp});
+if(touchPan.trail.length>12) touchPan.trail.shift();
+});
+function endTouch(e){
+if(!touchPoints.delete(e.pointerId)) return;
+if(touchPoints.size){ touchPan.trail=[]; return; }
+const recent=touchPan.trail.filter(p=>e.timeStamp-p.t<80);
+touchPan=null;
+if(e.type!=='pointerup' || recent.length<2) return;
+const a=recent[0], b=recent[recent.length-1];
+const dt=Math.max(16,b.t-a.t);
+const speed=Math.hypot(b.x-a.x,b.y-a.y)/dt;
+const cap=speed>3 ? 3/speed : 1;
+startGlide((b.x-a.x)/dt*cap,(b.y-a.y)/dt*cap);
+}
+window.addEventListener('pointerup',endTouch);
+window.addEventListener('pointercancel',endTouch);
+cw.addEventListener('wheel',stopGlide,{passive:true});
+window.addEventListener('keydown',stopGlide,true);
 document.addEventListener('mousedown',e=>{
 if(!flushOpenEditors(e.target)) return;
 if(!cm.contains(e.target)){
@@ -8917,6 +9008,32 @@ html body #app #io-wrap #io-status.err{color:var(--c-danger) !important}
 html body #app #io-wrap .io-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 @media (max-width:900px){html body #app #main #io-wrap{--io-w:min(400px,100vw);position:absolute !important;right:0;top:0;bottom:0}}
 @media (prefers-reduced-motion:reduce){html body #app #main #io-wrap{transition:none !important}}
+/* スマホ：上は1段、選択中の操作は画面の下 */
+#qb-more,#m-more{display:none}
+@media (max-width:600px),(max-height:480px) and (pointer:coarse){
+body,#app{height:100dvh !important}
+#app #tb{flex-wrap:nowrap !important;gap:4px !important;padding:3px 6px !important}
+#app #tb>button,#app #tb>details>summary{flex:0 0 auto;min-height:44px !important;min-width:44px;padding:0 8px !important;justify-content:center}
+#app #tb #map-title{flex:1 1 0 !important;width:0 !important;min-width:0 !important;max-width:none !important;min-height:40px !important;font-size:16px !important}
+#app #tb>.tb-gap{display:none}
+#m-more{display:block}
+#m-more>summary>svg{display:none !important}
+#app #tb #m-more>summary{font-size:20px !important;text-align:center}
+#m-more>.tb-pop{width:min(300px,calc(100vw - 16px));max-height:calc(100dvh - 72px);overflow-y:auto;overscroll-behavior:contain}
+#app #tb #m-more .tb-pop button,#app #tb #m-more summary,#app #tb #m-more .tb-check{min-height:44px !important;padding:0 10px !important}
+#app #tb #m-more select{min-height:44px !important;width:100% !important;max-width:none !important;font-size:16px !important}
+#m-more .tb-menu{display:block;width:100%}
+#m-more .tb-menu>summary{display:flex !important;justify-content:space-between;width:100%}
+#m-more .tb-menu>.tb-pop{position:static;width:auto;min-width:0;padding:0 0 0 12px;border:0;box-shadow:none;background:none}
+#m-more .tb-key{display:none}
+#cw #quickbar{left:8px !important;right:8px !important;top:auto !important;bottom:8px !important;width:auto !important;max-width:none !important;padding:4px !important;overflow:visible !important}
+#cw #quickbar button{min-height:48px !important;height:48px !important;min-width:0 !important;max-width:none !important;padding:0 4px !important;font-size:14px !important;overflow:visible !important;text-overflow:clip !important}
+#cw #quickbar>button{flex:1 1 auto !important}
+#cw #quickbar>#qb-more{min-width:44px !important}
+#cw #qb-more-pop{position:absolute;right:0;bottom:calc(100% + 6px);min-width:180px;padding:4px;background:var(--c-card);border:1px solid var(--c-line);border-radius:6px;box-shadow:0 2px 8px rgba(60,45,15,.12);display:flex;flex-direction:column}
+#cw #qb-more-pop[hidden]{display:none}
+#cw #qb-more-pop button{width:100%;text-align:left !important;justify-content:flex-start !important;padding:0 14px !important}
+}
 </style>
 <script id="paper-ui">
 (function(){
@@ -8976,8 +9093,27 @@ menu('m-out','書き出し・読み込み',[copyText,$('b-png'),$('png-export-in
 $('mmm-last-saved-chip'),button('b-save-as','別名保存',()=>askSaveAs()),button('b-new','新規',()=>openNewMap())
 ];
 stash.append(...tb.childNodes);
-tb.append(...items.filter(Boolean),stash);
-document.addEventListener('pointerdown',e=>tb.querySelectorAll('details[open]').forEach(d=>{ if(!d.contains(e.target)) d.open=false; }),true);
+const more=menu('m-more','…',[]);
+more.firstElementChild.setAttribute('aria-label','その他の操作');
+more.addEventListener('toggle',()=>{ if(!more.open) more.querySelectorAll('details[open]').forEach(d=>{ d.open=false; }); });
+tb.append(...items.filter(Boolean),more,stash);
+// スマホでは、よく使う3つ以外を「…」へ移す。広い画面に戻ったら元の並びに戻す
+const phone=matchMedia('(max-width:600px),(max-height:480px) and (pointer:coarse)');
+const inMore=['b-add','b-edge','layout-mode','b-auto','b-redo','m-view','m-out','b-save-as','b-new'];
+function placeToolbar(){
+more.open=false;
+if(phone.matches){
+const line=()=>document.createElement('hr');
+more.lastElementChild.replaceChildren(...inMore.slice(0,5).map($),line(),$('m-view'),$('m-out'),line(),$('b-save-as'),$('b-new'));
+}else{
+items.filter(Boolean).forEach(el=>tb.insertBefore(el,more));
+more.lastElementChild.replaceChildren();
+}
+}
+placeToolbar();
+$('layout-mode').addEventListener('change',()=>{ more.open=false; });
+// 「…」の中の見出しは、押した瞬間に閉じると並びがずれて別の項目を押してしまうため残す
+document.addEventListener('pointerdown',e=>tb.querySelectorAll('details[open]').forEach(d=>{ if(!d.contains(e.target) && !(d!==more && more.contains(d) && more.contains(e.target))) d.open=false; }),true);
 tb.addEventListener('keydown',e=>{ const d=e.target.closest('details[open]'); if(e.key==='Escape' && d){ e.stopPropagation(); d.open=false; d.firstElementChild.focus(); } });
 $('b-edge').addEventListener('click',e=>{ if(mode==='edge'){ e.stopImmediatePropagation(); sm('select'); } },true);
 // 選択中の操作
@@ -8991,6 +9127,42 @@ bar.insertBefore(b,$('qb-delete'));
 bar.addEventListener('mousedown',e=>e.stopPropagation());
 const order=['qb-edit','qb-child','qb-sibling','qb-connect','qb-done','qb-stack-right','qb-grid-right','qb-link','qb-detail','qb-reverse','qb-delete'];
 order.forEach(id=>bar.appendChild($(id)));
+const barButtons=[...bar.children];
+const morePop=document.createElement('div');
+morePop.id='qb-more-pop'; morePop.hidden=true;
+const moreButton=button('qb-more','…',()=>setBarMore(morePop.hidden));
+moreButton.setAttribute('aria-label','その他の操作');
+bar.append(moreButton,morePop);
+function setBarMore(open){
+morePop.hidden=!open;
+moreButton.setAttribute('aria-expanded',String(open));
+}
+setBarMore(false);
+morePop.addEventListener('click',()=>setBarMore(false));
+document.addEventListener('pointerdown',e=>{ if(!bar.contains(e.target)) setBarMore(false); },true);
+const BAR_MAIN=['qb-edit','qb-child','qb-sibling','qb-done'];
+let barKey='',revealTimer=null;
+// 下の操作に隠れた箱は、2回押しを待ってから見える位置まで紙を動かす
+function revealAboveBar(){
+if(!phone.matches || bar.style.display==='none' || touchPoints.size || drag || inlineEdit) return;
+const boxes=[...selectedNodeIds].map(nb).filter(Boolean).map(getScreenNodeBounds);
+if(!boxes.length) return;
+const over=Math.max(...boxes.map(b=>b.y+b.h))-(bar.offsetTop-12);
+if(over>0 && Math.min(...boxes.map(b=>b.y))-over>0) moveViewportBy(0,-over);
+}
+function settleBar(){
+const key=selectedEdgeId ? 'e:'+selectedEdgeId : 'n:'+[...selectedNodeIds].join();
+if(key===barKey) return;
+barKey=key;
+setBarMore(false);
+clearTimeout(revealTimer);
+if(!phone.matches) return;
+// 出た直後のバーが、箱への2回目のタップを横取りしないようにする
+bar.style.pointerEvents='none';
+setTimeout(()=>{ bar.style.pointerEvents=''; },350);
+revealTimer=setTimeout(revealAboveBar,560);
+}
+phone.addEventListener('change',()=>{ placeToolbar(); barKey=''; updateQuickbar(); });
 const previousRun=runQuickbarAction;
 runQuickbarAction=function(action){
 if(action==='edit-detail'){ if(activeNodeId) openEp(activeNodeId,{detail:true}); return; }
@@ -9009,19 +9181,25 @@ window.addEventListener('pointerdown',()=>{ byPointer=true; },true);
 window.addEventListener('keydown',e=>{ if(!/^(Shift|Control|Meta|Alt)$/.test(e.key)){ byPointer=false; bar.style.display='none'; } },true);
 updateQuickbar=function(){
 const config=(!byPointer || inlineEdit || ep.style.display==='block' || eep.style.display==='block' || mode==='edge' || drag?.moved) ? [] : getQuickbarConfig();
-[...bar.children].forEach(b=>{ b.style.display='none'; });
-if(!config.length){ bar.style.display='none'; bar.setAttribute('aria-hidden','true'); return; }
+barButtons.forEach(b=>{ b.style.display='none'; });
+if(!config.length){ bar.style.display='none'; bar.setAttribute('aria-hidden','true'); barKey=''; setBarMore(false); return; }
+const folded=phone.matches && config.length>5;
+moreButton.style.display=folded ? 'block' : 'none';
 config.forEach(item=>{
 const b=$(item.id);
-b.style.display=''; b.textContent=item.label; b.dataset.action=item.action;
+const parent=folded && !BAR_MAIN.includes(item.id) ? morePop : bar;
+if(parent===morePop) morePop.append(b); else bar.insertBefore(b,moreButton);
+b.style.display=''; b.textContent=phone.matches && item.id==='qb-sibling' ? '同じ階層' : phone.matches && item.label==='未完了に戻す' ? '未完了' : item.label; b.dataset.action=item.action;
 b.className=item.tone||'';
 });
 bar.style.display='flex';
 bar.setAttribute('aria-hidden','false');
 placeQuickbar();
+settleBar();
 };
 window.placeQuickbar=function(){
 if(bar.style.display==='none') return;
+if(phone.matches){ bar.style.visibility='visible'; return; }
 let x,top,bottom;
 if(selectedEdgeId){ const a=getSelectionScreenAnchor(); if(!a) return; x=a.x-bar.offsetWidth/2; top=a.y-8; bottom=a.y+8; }
 else{
