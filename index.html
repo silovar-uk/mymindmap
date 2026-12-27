@@ -6980,7 +6980,7 @@ function card(x,currentId){
 const title=x.mapTitle||'無題のマップ';
 const on=selectedDeleteIds.has(x.id);
 const name=el('strong',{textContent:title,title});
-const info=el('span',{textContent:`${whenLabel(x.updatedAt)}　${Number(x.nodeCount||nodeCountOf(x.data))}件`});
+const info=el('span',{textContent:`${whenLabel(x.updatedAt)}　${Number(x.nodeCount||nodeCountOf(x.data))}件${window.isMapInCloud?.(x.id)?'　クラウド':''}`});
 const open=el('button',{type:'button',className:'shelf-open'},el('div',{className:'shelf-thumb'}),name,info);
 open.dataset.act='open';
 const box=el('article',{className:'shelf-card'},open);
@@ -7139,7 +7139,7 @@ return left;
 function ensureToolbar(){const tb=document.getElementById('tb');if(!tb||document.getElementById('mmm-browser-save'))return;const group=document.createElement('div');group.className='tb-group tb-save-restore-group';group.innerHTML=`<span class="tb-label" data-en="SAVE">保存・復元</span><div class="tb-row"><button id="mmm-browser-save" class="primary-action" type="button">ブラウザに保存</button><button id="mmm-restore-open" type="button">保存済み一覧</button><button id="mmm-json-load" type="button">JSONを一覧に追加</button><button id="mmm-cleanup-open" type="button">整理</button></div><span id="mmm-last-saved-chip" class="mmm-restore-lastsave"></span>`;tb.appendChild(group);document.getElementById('mmm-browser-save')?.addEventListener('click',saveCurrentToBrowser);document.getElementById('mmm-restore-open')?.addEventListener('click',openPanel);document.getElementById('mmm-json-load')?.addEventListener('click',()=>{ensureDom();document.getElementById('mmm-json-file-input')?.click();});document.getElementById('mmm-cleanup-open')?.addEventListener('click',openCleanupMode);updateLastSavedChip();}
 function blockProtectedAutosavePayload(value){try{const p=JSON.parse(String(value||''));if((p?.state?.nodes?.length||0)>1)return false;const title=String(p?.mapTitle||p?.state?.meta?.title||'').trim();const first=String(p?.state?.nodes?.[0]?.label||'').trim();if(isProtectedSampleTitle(title)||(!title&&isProtectedSampleTitle(first))){return true;}return false;}catch(_){return false;}}
 function installAutosaveGuard(){try{const proto=Storage&&Storage.prototype;if(!proto||proto.__mmmSampleAutosaveGuard)return;const original=proto.setItem;Object.defineProperty(proto,'__mmmSampleAutosaveGuard',{value:true});proto.setItem=function(key,value){if(String(key)===AUTOSAVE_KEY&&blockProtectedAutosavePayload(value)){return undefined;}return original.apply(this,arguments);};const raw=localStorage.getItem(AUTOSAVE_KEY);if(raw&&blockProtectedAutosavePayload(raw))localStorage.removeItem(AUTOSAVE_KEY);}catch(_){} }
-function boot(){ensureToolbar();ensureDom();installAutosaveGuard();updateLastSavedChip();try{window.MmmSaveRestoreLibrary={save:saveCurrentToBrowser,open:openPanel,cleanup:openCleanupMode,read:readLib,write:writeLib,openMap:restoreEntry,noteSaved:(ts,title)=>{saveLastSaved(ts,title);updateLastSavedChip();}};}catch(_){} }
+function boot(){ensureToolbar();ensureDom();installAutosaveGuard();updateLastSavedChip();try{window.redrawShelf=renderList;window.MmmSaveRestoreLibrary={save:saveCurrentToBrowser,open:openPanel,cleanup:openCleanupMode,read:readLib,write:writeLib,openMap:restoreEntry,noteSaved:(ts,title)=>{saveLastSaved(ts,title);updateLastSavedChip();}};}catch(_){} }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
 })();
 </script>
@@ -9336,10 +9336,21 @@ if(document.readyState==='loading') document.addEventListener('DOMContentLoaded'
 })();
 </script>
 <style id="device-link-style">
-#app #tb :is(#b-send,#b-links)[hidden]{display:none !important}
-#send-menu{position:fixed;z-index:6100;display:flex;flex-direction:column;min-width:180px;max-width:calc(100vw - 16px);padding:5px;background:var(--c-card);border:1px solid var(--c-line);border-radius:6px;box-shadow:0 6px 18px rgba(60,45,15,.16)}
-#send-menu button{min-height:44px;padding:0 14px;border:0;border-radius:4px;background:none;color:var(--c-ink);font:500 14px/1.4 var(--font-ui-ja);text-align:left;cursor:pointer;overflow-wrap:anywhere}
-#send-menu button:hover{background:var(--c-hover)}
+#app #tb :is(#b-cloud,#b-links)[hidden]{display:none !important}
+#app #tb #b-cloud{display:inline-flex;align-items:center;gap:6px}
+#app #tb #b-cloud svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#app #tb #b-cloud .short{display:none}
+#app #tb #b-cloud .long{min-width:6em;text-align:left}
+#app #tb #mmm-last-saved-chip:not([data-failed=true]){display:none !important}
+@media (max-width:1340px){#tb .tb-sep{display:none}#app #tb #b-cloud .long{display:none}#app #tb #b-cloud .short{display:block;min-width:4em;text-align:left}}
+#app #tb #b-cloud[data-state=done]{color:var(--c-sub) !important}
+#app #tb #b-cloud[data-state=failed]{color:var(--c-danger) !important}
+#app #tb #b-cloud[data-state=saving]{opacity:.6}
+@media (max-width:600px),(max-height:480px) and (pointer:coarse){
+#app #tb #b-cloud{flex-direction:column;gap:1px;width:52px;padding:0 !important}
+#app #tb #b-cloud .long{display:none}
+#app #tb #b-cloud .short{min-width:0;text-align:center;font-size:11px;line-height:14px}
+}
 #link-inbox{position:absolute;z-index:80;top:12px;left:50%;transform:translateX(-50%);box-sizing:border-box;display:flex;align-items:center;gap:8px;width:min(440px,calc(100% - 16px));padding:8px 8px 8px 16px;background:var(--c-card);border:1px solid var(--c-line);border-radius:6px;box-shadow:0 6px 18px rgba(60,45,15,.16);color:var(--c-ink);font-family:var(--font-ui-ja)}
 #link-inbox p{flex:1;min-width:0;margin:0;line-height:20px}
 #link-inbox :is(span,strong){display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -9375,6 +9386,15 @@ if(document.readyState==='loading') document.addEventListener('DOMContentLoaded'
 .link-dialog .invite :is(span,b){display:block}
 .link-dialog .invite span{font-size:12px;color:var(--c-sub)}
 .link-dialog .invite b{margin:0 0 12px;font-size:17px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.link-dialog .stack{display:flex;flex-direction:column;gap:8px}
+.link-dialog .shared{margin:8px 0;border-top:1px solid var(--c-line)}
+.link-dialog summary{min-height:44px;line-height:44px;cursor:pointer;font-weight:500}
+.link-dialog li small{display:block;font-size:12px;font-weight:400;color:var(--c-sub)}
+.link-dialog .shared ul{margin:0}
+.link-dialog .shared li span{padding:6px 0;line-height:20px}
+.link-dialog .recovery{margin:0 0 24px}
+.link-dialog .recovery button{width:100%}
+.link-dialog .long-code{display:block;margin:0 0 24px;padding:12px;border-radius:4px;background:var(--c-paper);font-size:17px;font-weight:700;line-height:1.7;text-align:center;font-variant-numeric:tabular-nums;-webkit-user-select:all;user-select:all}
 .link-dialog .note{min-height:24px;margin:8px 0}
 .link-dialog .row{display:flex;justify-content:flex-end;gap:8px}
 .link-dialog .leave{margin-right:auto;border-color:transparent;background:none;padding:0}
@@ -9388,7 +9408,7 @@ window.qrcode=qrcode;</script>
 (function(){
 'use strict';
 const RELAY=/^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? 'http://localhost:8787' : 'https://mymindmap-relay.silovar-uk.workers.dev';
-const KEY='mymindmap_link_v1', MAPS='mymindmap_link_maps_v1', BOX='mymindmap_link_inbox_v1';
+const KEY='mymindmap_link_v1', MAPS='mymindmap_link_maps_v1', OLD_BOX='mymindmap_link_inbox_v1';
 const ALPHABET='0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 const $=id=>document.getElementById(id);
 const enc=new TextEncoder(), dec=new TextDecoder();
@@ -9414,7 +9434,7 @@ const [iv,body]=text.split('.').map(unb64);
 const key=await crypto.subtle.importKey('raw',keyBytes,'AES-GCM',false,['decrypt']);
 return JSON.parse(dec.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv,additionalData:enc.encode(label)},key,body)));
 }
-const newCode=()=>[...crypto.getRandomValues(new Uint8Array(12))].map(x=>ALPHABET[x&31]).join('');
+const newCode=(n=12)=>[...crypto.getRandomValues(new Uint8Array(n))].map(x=>ALPHABET[x&31]).join('');
 const showCode=c=>c.replace(/(.{4})(?=.)/g,'$1-');
 const readCode=t=>String(t).normalize('NFKC').toUpperCase().replace(/[^0-9A-Z]/g,'').replace(/O/g,'0').replace(/[IL]/g,'1');
 async function codeKeys(code){
@@ -9435,8 +9455,8 @@ const out=await res.json().catch(()=>({}));
 if(!res.ok) throw new LinkError(out.error||'server');
 return out;
 }
-const MESSAGES={offline:'通信できませんでした',expired:'コードが違うか、期限が切れています',used:'このコードはもう使われています',full:'つなげる端末は8台までです','inbox-full':'相手がまだ受け取っていないマップが20件あります','too-large':'マップが大きすぎて送れません','no-target':'送り先の端末が見つかりません',unlinked:'この端末のつながりは外されています',busy:'少し待ってからもう一度試してください',same:'この端末は、もうつながっています',both:'どちらも別の端末とつながっています。片方のつながりを外してからやり直してください'};
-const explain=e=>MESSAGES[e?.code]||'うまくいきませんでした';
+const MESSAGES={offline:'通信できませんでした',expired:'コードが違うか、期限が切れています',used:'このコードはもう使われています',full:'連携できる端末は8台までです','too-large':'マップが大きすぎます','cloud-full':'クラウドがいっぱいです。使わないマップを消してください','no-map':'クラウドに見つかりません',unlinked:'この端末の連携は外されています',busy:'混み合っています。1分ほど待ってからもう一度試してください',same:'この端末は、もう連携しています',both:'どちらも別の端末と連携しています。片方を外してからやり直してください',full_local:'この端末の保存場所がいっぱいです'};
+const explain=e=>MESSAGES[e?.name==='QuotaExceededError' ? 'full_local' : e?.code]||'うまくいきませんでした';
 function guessName(){
 const ua=navigator.userAgent;
 if(/iPhone/.test(ua)) return 'iPhone';
@@ -9466,15 +9486,34 @@ const r=await call('GET','/i/'+k.iid);
 if(r.used) throw new LinkError('used');
 return {iid:k.iid,codeKey:k.key,...await unseal(k.key,r.blob,k.iid)};
 }
-async function join(inv){
+async function enter(path,gid,key){
 const old=link();
-if(old?.gid===inv.gid) return;
-const me={gid:inv.gid,key:inv.key,id:random(16),token:random(32),name:myName(),devices:[]};
-await call('POST','/i/'+inv.iid+'/join',{name:await seal(unb64(me.key),me.name,me.gid)},me);
+if(old?.gid===gid) throw new LinkError('same');
+const me={gid,key,id:random(16),token:random(32),name:myName(),devices:[],since:0};
+await call('POST',path,{name:await seal(unb64(key),me.name,gid)},me);
+// 自分だけで使っていたクラウドの分は、新しい組へ移してから片づける
+if(old) await moveCloud(old,me);
 store(KEY,me);
-if(old) call('DELETE','/g/'+old.gid+'/devices/'+old.id,null,old).catch(()=>{});
 await poll();
+return old?.recovery ? '。この端末の前の復元コードは使えなくなりました' : '';
 }
+async function moveCloud(from,to){
+let list;
+try{ list=(await call('GET','/g/'+from.gid,null,from)).maps||[]; }catch(e){ if(e.code==='unlinked') return; throw e; }
+const maps=load(MAPS,{});
+for(const m of list.filter(m=>!m.gone)){
+const got=await call('GET','/g/'+from.gid+'/maps/'+m.id,null,from);
+const v=await unseal(unb64(from.key),got.blob,from.gid+m.id);
+let rev=0;
+try{ rev=(await push(to,m.id,0,v)).rev; }catch(e){ if(e.code!=='newer') throw e; }
+const id=Object.keys(maps).find(k=>maps[k].sid===m.id);
+if(id) maps[id]={...maps[id],rev};
+}
+store(MAPS,maps);
+await call('DELETE','/g/'+from.gid,null,from).catch(()=>{});
+if(from.recovery) store(KEY+'_asked',false);
+}
+const join=inv=>enter('/i/'+inv.iid+'/join',inv.gid,inv.key);
 // 自分だけが組を持っているときは、相手をこちらの組に招き返す
 async function accept(inv){
 if(link()?.gid===inv.gid) throw new LinkError('same');
@@ -9483,180 +9522,220 @@ if(inv.others) throw new LinkError('both');
 const back=await makeInvite();
 await call('POST','/i/'+inv.iid+'/reply',{blob:await seal(inv.codeKey,{code:back.code},inv.iid)});
 }
+// ---- 復元コード ----
+async function makeRecovery(code){
+const me=link(), k=await codeKeys(code);
+await call('POST','/r/'+k.iid,{gid:me.gid,blob:await seal(k.key,{gid:me.gid,key:me.key},k.iid)});
+store(KEY,{...link(),recovery:true});
+}
+async function useRecovery(code){
+if(link()?.devices.length) throw new LinkError('both');
+const k=await codeKeys(code);
+const v=await unseal(k.key,(await call('GET','/r/'+k.iid)).blob,k.iid);
+await enter('/r/'+k.iid+'/join',v.gid,v.key);
+}
 
-// ---- 送る ----
+// ---- クラウド保存 ----
 // 開くと全体が画面の中央へ寄るため、位置は1つ目の箱からの差で比べる
 const mapHash=d=>JSON.stringify([d.meta?.title||'',d.meta?.layoutMode||'',(d.nodes||[]).map(n=>[n.id,n.label||'',n.subtext||'',n.relatedUrl||'','none',!!n.collapsed,n.tone||'',Math.round(n.x-d.nodes[0].x),Math.round(n.y-d.nodes[0].y)]),(d.edges||[]).map(e=>[e.from,e.to,e.label||''])]);
 const shortHash=async d=>b64(await crypto.subtle.digest('SHA-256',enc.encode(mapHash(d)))).slice(0,22);
 const entryOf=id=>lib().read().items.find(x=>x.id===id);
-async function sendTo(targets){
+const setMap=(id,v)=>{ const m=load(MAPS,{}); if(v) m[id]=v; else delete m[id]; store(MAPS,m); };
+const push=async(me,sid,base,v)=>call('POST','/g/'+me.gid+'/maps/'+sid,{base,name:await seal(unb64(me.key),v.title,me.gid+sid),blob:await seal(unb64(me.key),v,me.gid+sid)},me);
+async function pull(sid){
+const me=link(), got=await call('GET','/g/'+me.gid+'/maps/'+sid,null,me);
+const v=await unseal(unb64(me.key),got.blob,me.gid+sid);
+if(!Array.isArray(v.data?.nodes) || !v.data.nodes.length || !Array.isArray(v.data.edges)) throw new Error('bad map');
+return {...v,sid,rev:got.rev,from:me.devices.find(d=>d.id===got.sender)?.name||(got.sender===me.id?me.name:'別の端末')};
+}
+let saving=false;
+const locked=run=>navigator.locks ? navigator.locks.request('mymindmap-link',run) : run();
+async function saveCloud(){
+if(saving) return;
 if(inlineEdit) commitInlineEditor();
-if(!nodes.length || (nodes.length===1 && ['サンプル','新規案件',''].includes(nodes[0].label.trim()) && !nodes[0].subtext)){ showToast('送るマップがまだありません','warn'); return; }
+if(!nodes.length || (nodes.length===1 && ['サンプル','新規案件',''].includes(nodes[0].label.trim()) && !nodes[0].subtext)){ showToast('保存するマップがまだありません','warn'); return; }
 if(!window.saveMapNow()) return;
-const id=window.currentMapEntryId(), entry=entryOf(id), me=link();
-if(!entry) return;
-const maps=load(MAPS,{});
-const sid=maps[id]?.sid||random(12), hash=await shortHash(entry.data);
-const button=$('b-send');
-button.disabled=true;
+const id=window.currentMapEntryId();
+saving=true; face('saving');
 try{
-await call('POST','/g/'+me.gid+'/items',{to:targets.map(d=>d.id),blob:await seal(unb64(me.key),{sid,title:entry.mapTitle,data:entry.data},me.gid+me.id)});
-const now=load(MAPS,{}); now[id]={sid,hash}; store(MAPS,now);
-showToast((targets.length>1?'すべての端末':targets[0].name)+'へ送りました');
-}catch(e){ if(e.code==='unlinked') unlinked(); showToast(explain(e),'warn'); }
-finally{ button.disabled=false; }
+if(!link()) await newGroup();
+await upload(id);
+failed=''; showToast('クラウドに保存しました');
+if(!link().recovery && !load(KEY+'_asked',false)){ store(KEY+'_asked',true); showRecovery(true); }
+}catch(e){
+if(e.code==='newer'){ failed=''; saving=false; await settle(id); return; }
+if(e.code==='unlinked') unlinked();
+failed=id; showToast('クラウドに保存できませんでした。'+explain(e),'warn');
+}finally{ saving=false; drawCloud(); }
 }
-let menu=null;
-function closeMenu(){ menu?.remove(); menu=null; }
-function onSend(){
-if(menu){ closeMenu(); return; }
-const list=link()?.devices||[];
-if(!list.length){ openLinks(); return; }
-if(list.length===1){ sendTo(list); return; }
-menu=node('div',{id:'send-menu'});
-const add=(label,to)=>{ const b=node('button',{type:'button',textContent:label}); b.addEventListener('click',()=>{ closeMenu(); sendTo(to); }); menu.append(b); };
-list.forEach(d=>add(d.name,[d]));
-add('すべての端末',list);
-const r=$('b-send').getBoundingClientRect();
-menu.style.top=r.bottom+6+'px';
-menu.style.right=Math.max(8,innerWidth-r.right-60)+'px';
-document.body.append(menu);
-menu.firstChild.focus();
+const upload=(id,base)=>locked(async()=>{
+const entry=entryOf(id), had=load(MAPS,{})[id];
+const sid=had?.sid||random(12), hash=await shortHash(entry.data);
+const {rev}=await push(link(),sid,base??had?.rev??0,{title:entry.mapTitle,data:entry.data});
+setMap(id,{sid,hash,rev});
+});
+// 両方の端末で変わっていたとき
+async function settle(id){
+const had=load(MAPS,{})[id];
+let v;
+try{ v=await pull(had.sid); }catch(e){ showToast(explain(e),'warn'); return; }
+const answer=await shortHash(entryOf(id).data)===had.hash ? 'cloud' : await askWhich(v);
+if(!answer) return;
+try{
+if(answer==='mine'){ window.saveMapQuietly(); await upload(id,v.rev); showToast('クラウドに保存しました'); }
+else{
+window.saveMapQuietly();
+const current=window.currentMapEntryId()===id;
+let copy='';
+if(answer==='both'){
+const mine=entryOf(id), names=new Set(lib().read().items.map(x=>x.mapTitle));
+let i=2; while(names.has(`${mine.mapTitle} (${i})`)) i++;
+const title=`${mine.mapTitle} (${i})`;
+copy=putMap('',title,{...mine.data,meta:{...mine.data.meta,title}});
 }
-document.addEventListener('pointerdown',e=>{ if(menu && !menu.contains(e.target) && !e.target.closest('#b-send')) closeMenu(); },true);
-window.addEventListener('keydown',e=>{ if(menu && e.key==='Escape'){ e.stopImmediatePropagation(); closeMenu(); $('b-send').focus(); } },true);
+putMap(id,v.title,v.data);
+setMap(id,{sid:had.sid,hash:await shortHash(v.data),rev:v.rev});
+if(current) lib().openMap(copy||id);
+showToast(copy ? 'この端末の内容は別のマップとして残しました' : `${v.from}の内容にしました`);
+}
+}catch(e){ showToast(explain(e),'warn'); }
+finally{ clash=''; drawClash(); drawCloud(); }
+}
+function askWhich(v){
+return new Promise(done=>{
+const d=dialog('link-conflict','ほかの端末でも変わっています');
+const b=(value,textContent,className='')=>node('button',{type:'button',value,textContent,className});
+d.append(node('p',{},node('strong',{textContent:v.title}),node('span',{textContent:v.from+'で保存された内容と違います'})),
+node('div',{className:'stack'},b('both','両方残す','main'),b('cloud',v.from+'の内容にする'),b('mine','この端末の内容で上書き'),b('','あとで')));
+d.addEventListener('click',e=>{ const x=e.target.closest('.stack button'); if(x) d.close(x.value); });
+d.addEventListener('close',()=>done(d.returnValue));
+d.showModal();
+});
+}
+function putMap(id,title,raw){
+const books=lib().read(), at=Date.now();
+const data={schemaVersion:'1.0',...raw,meta:{...(raw.meta||{}),title,focusMode:false,focusNodeId:null}};
+id=id||'browser_'+at+'_'+random(6);
+const old=books.items.find(x=>x.id===id);
+books.items=[{...(old||{}),id,source:'browser',origin:'link',mapTitle:title,fileName:title.replace(/[\\/:*?"<>|]/g,'_')+'.json',nodeCount:data.nodes.length,edgeCount:data.edges.length,updatedAt:at,loadedAt:old?.loadedAt||at,savedAt:at,data},...books.items.filter(x=>x.id!==id)];
+lib().write(books);
+return id;
+}
 
-// ---- 受け取る ----
-function unlinked(){ store(KEY,null); drawLinks(); }
-let pollTimer=0, lastUse=Date.now(), polling=false;
+// ---- ほかの端末で保存されたものを取り込む ----
+function unlinked(){
+store(KEY,null);
+const maps=load(MAPS,{}); Object.values(maps).forEach(m=>{ delete m.rev; }); store(MAPS,maps);
+clash=''; drawClash(); drawLinks(); drawCloud();
+}
+let pollTimer=0, lastUse=Date.now(), polling=false, clash='';
 ['pointerdown','keydown','input'].forEach(t=>window.addEventListener(t,()=>{ lastUse=Date.now(); },true));
-async function fetchItems(){
+const busy=()=>!!inlineEdit || !!drag || !!touchPoints.size || saving || !!document.querySelector('dialog[open]') || ep.style.display==='block' || eep.style.display==='block';
+async function fetchChanges(){
 const me=link();
-if(!me) return [];
-const r=await call('GET','/g/'+me.gid,null,me);
+if(!me) return;
+const r=await call('GET','/g/'+me.gid+'?since='+(me.since||0),null,me);
 const key=unb64(me.key);
 const devices=[];
 for(const d of r.devices) if(d.id!==me.id) devices.push({id:d.id,seen:d.seen,name:await unseal(key,d.name,me.gid).catch(()=>'名前のない端末')});
-const now=link();
-if(now?.id!==me.id) return [];
-if(JSON.stringify(devices)!==JSON.stringify(now.devices)){ store(KEY,{...now,devices}); drawLinks(); }
-const got=[];
-for(const i of r.items){
-const inbox=load(BOX,[]);
-if(!inbox.some(x=>x.id===i.id)){
-try{
-const v=await unseal(key,i.blob,me.gid+i.sender);
-if(!Array.isArray(v.data?.nodes) || !v.data.nodes.length || !Array.isArray(v.data.edges)) throw new Error('bad map');
-const from=(devices.find(d=>d.id===i.sender)||me.devices.find(d=>d.id===i.sender))?.name||'別の端末';
-const item={id:i.id,at:i.at,from,sid:String(v.sid),title:String(v.title||'無題マップ'),data:v.data};
-store(BOX,[...inbox,item]);
-got.push(item);
-}catch(e){
-// 端末がいっぱいのときは、中継役に残したままにする
-if(e?.name==='QuotaExceededError'){ showToast('この端末の保存場所がいっぱいで、受け取れません','warn'); return got; }
-console.warn('[link] unreadable item',e);
+if(link()?.id!==me.id) return;
+if(JSON.stringify([devices,!!r.recovery])!==JSON.stringify([me.devices,!!me.recovery])){ store(KEY,{...link(),devices,recovery:!!r.recovery}); drawLinks(); }
+const added=[];
+for(const m of r.maps||[]){
+if(!await takeChange(m,added)) break;
+if(link()?.id!==me.id) return;
+store(KEY,{...link(),since:m.rev});
 }
+if(added.length) showToast(added.length===1 ? `一覧に入りました：${added[0]}` : `${added.length}件が一覧に入りました`);
+if((r.maps||[]).length){ drawCloud(); drawClash(); if($('map-shelf')?.classList.contains('open')) window.redrawShelf?.(); }
 }
-await call('DELETE','/g/'+me.gid+'/items/'+i.id,null,me);
+// false を返すと、次に確かめるときにやり直す
+async function takeChange(m,added){
+if(saving) return false;
+const maps=load(MAPS,{}), id=Object.keys(maps).find(k=>maps[k].sid===m.id), have=maps[id];
+if(m.gone){ if(have) setMap(id,entryOf(id) ? {sid:random(12),hash:''} : null); return true; }
+if(have && have.rev>=m.rev) return true;
+// この端末で削除したものは、戻さない
+if(have && !entryOf(id)) return true;
+let v;
+try{ v=await pull(m.id); }catch(e){ if(e.code==='no-map') return true; if(e.code) throw e; console.warn('[link] unreadable map',e); return true; }
+if(!have){
+try{ const n=putMap('',v.title,v.data); setMap(n,{sid:m.id,hash:await shortHash(v.data),rev:v.rev}); }catch(e){ showToast(explain(e),'warn'); return false; }
+added.push(v.title);
+return true;
 }
-return got;
+const current=window.currentMapEntryId()===id;
+if(current && busy()) return false;
+if(current) window.saveMapQuietly();
+const mine=await shortHash(entryOf(id).data), theirs=await shortHash(v.data);
+if(mine===theirs){ setMap(id,{sid:m.id,hash:theirs,rev:v.rev}); return true; }
+if(mine!==have.hash){ clash=id; return true; }
+putMap(id,v.title,v.data);
+setMap(id,{sid:m.id,hash:theirs,rev:v.rev});
+if(current){
+// 見ている場所を変えずに、中身だけ新しくする
+const seen=[vs,nodes[0].x*vs+vx,nodes[0].y*vs+vy];
+lib().openMap(id);
+vs=seen[0]; vx=seen[1]-nodes[0].x*vs; vy=seen[2]-nodes[0].y*vs; applyT(); syncViewportUi();
+showToast(`${v.from}の変更を取り込みました`);
+}
+return true;
 }
 async function poll(){
 clearTimeout(pollTimer);
 if(!link() || polling) return;
 polling=true;
-try{
-const run=()=>fetchItems();
-const got=navigator.locks ? await navigator.locks.request('mymindmap-link',run) : await run();
-if(got.length){ lastArrival=Date.now(); await arrived(got); }
-}catch(e){ if(e.code==='unlinked') unlinked(); }
+try{ await locked(fetchChanges); }
+catch(e){ if(e.code==='unlinked') unlinked(); else if(!e.code) console.warn('[link]',e); }
 finally{ polling=false; schedule(); }
 }
-let lastArrival=0;
-// 使っている間は4秒ごと、置いたままなら30秒ごと。見えていない間は止める
+// 使っている間は4秒ごと、置いたままか1台だけなら30秒ごと。見えていない間は止める
 function schedule(){
 clearTimeout(pollTimer);
 if(!link() || document.hidden) return;
-pollTimer=setTimeout(poll,Date.now()-Math.max(lastUse,lastArrival)<10*60e3 ? 4000 : 30000);
+pollTimer=setTimeout(poll,link().devices.length && Date.now()-lastUse<10*60e3 ? 4000 : 30000);
 }
-document.addEventListener('visibilitychange',()=>{ if(!document.hidden){ lastUse=Date.now(); poll(); drawInbox(); } });
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden){ lastUse=Date.now(); poll(); } });
 window.addEventListener('online',()=>poll());
-window.addEventListener('storage',e=>{ if(e.key===BOX) drawInbox(); if(e.key===KEY){ drawLinks(); schedule(); } });
-const busy=()=>!!inlineEdit || !!drag || !!document.querySelector('dialog[open]') || $('map-shelf')?.classList.contains('open') || ep.style.display==='block' || eep.style.display==='block';
-let live=false;
-async function arrived(got){
-// 手が止まっているときに1件だけ届いたら、そのまま開く
-if(live && got.length===1 && load(BOX,[]).length===1 && !document.hidden && !busy() && Date.now()-lastUse>4000 && !await conflict(got[0])){ await take(got[0],true); return; }
-drawInbox();
-}
-function localOf(item){
-const maps=load(MAPS,{});
-const id=Object.keys(maps).find(k=>maps[k].sid===item.sid && entryOf(k));
-return id ? {id,entry:entryOf(id),hash:maps[id].hash} : null;
-}
-async function conflict(item){
-window.saveMapQuietly();
-const have=localOf(item);
-if(!have) return false;
-const mine=await shortHash(have.entry.data);
-return mine!==have.hash && mine!==await shortHash(item.data);
-}
-function askReplace(item){
-return new Promise(done=>{
-const d=dialog('link-conflict','この端末のマップも変わっています');
-d.append(node('p',{},node('strong',{textContent:item.title}),node('span',{textContent:item.from+'から届いたほうに置き換えますか'})),
-node('div',{className:'row'},node('button',{type:'button',value:'replace',textContent:'置き換える'}),node('button',{type:'button',value:'keep',textContent:'別に残す',className:'main',autofocus:true})));
-d.querySelectorAll('.row button').forEach(b=>b.addEventListener('click',()=>d.close(b.value)));
-d.addEventListener('close',()=>done(d.returnValue));
-d.showModal();
-});
-}
-let taking=false;
-async function take(item,open){
-if(taking) return;
-taking=true;
-try{
-if(inlineEdit) commitInlineEditor();
-let answer='replace';
-if(await conflict(item)){ answer=open ? await askReplace(item) : 'keep'; if(!answer) return; }
-if(!load(BOX,[]).some(x=>x.id===item.id)) return;
-window.saveMapQuietly();
-const have=localOf(item), books=lib().read(), at=Date.now(), maps=load(MAPS,{});
-const data={...item.data,meta:{...(item.data.meta||{}),focusMode:false,focusNodeId:null}};
-let title=item.title, id=have?.id;
-if(have && answer==='keep'){
-delete maps[have.id];
-id=null;
-const names=new Set(books.items.map(x=>x.mapTitle));
-let i=2; while(names.has(`${item.title} (${i})`)) i++;
-title=`${item.title} (${i})`;
-}
-data.meta.title=title;
-id=id||'browser_'+at+'_'+random(6);
-const old=books.items.find(x=>x.id===id);
-books.items=[{...(old||{}),id,source:'browser',origin:'link',mapTitle:title,fileName:title.replace(/[\\/:*?"<>|]/g,'_')+'.json',nodeCount:data.nodes.length,edgeCount:data.edges.length,updatedAt:at,loadedAt:old?.loadedAt||at,savedAt:at,data},...books.items.filter(x=>x.id!==id)];
-lib().write(books);
-maps[id]={sid:item.sid,hash:await shortHash(data)};
-store(MAPS,maps);
-store(BOX,load(BOX,[]).filter(x=>x.id!==item.id));
-// 今開いているマップが置き換わったときは、開き直さないと古い内容で上書きしてしまう
-if(open || window.currentMapEntryId()===id){ lib().openMap(id); fitV(); }
-showToast(open ? `${item.from}から届きました：${title}` : `一覧に入れました：${title}`);
-}catch(e){ console.error('[link]',e); showToast('受け取れませんでした','warn'); }
-finally{ taking=false; drawInbox(); }
-}
-function drawInbox(){
-const list=load(BOX,[]), item=list[0];
+window.addEventListener('storage',e=>{ if(e.key===KEY){ drawLinks(); schedule(); } if(e.key===MAPS) drawCloud(); });
+function drawClash(){
 let bar=$('link-inbox');
-if(!item){ bar?.remove(); return; }
-if(!bar){ bar=node('div',{id:'link-inbox'}); bar.setAttribute('role','status'); $('cw').append(bar); ['mousedown','pointerdown','touchstart','wheel'].forEach(t=>bar.addEventListener(t,e=>e.stopPropagation())); }
-if(bar.dataset.key===item.id+list.length) return;
-bar.dataset.key=item.id+list.length;
-const open=node('button',{type:'button',textContent:'開く',className:'main'}), keep=node('button',{type:'button',textContent:'一覧へ'});
-open.addEventListener('click',()=>take(item,true));
-keep.addEventListener('click',()=>take(item,false));
-bar.replaceChildren(node('p',{},node('span',{textContent:item.from+'から'+(list.length>1?`　ほか${list.length-1}件`:'')}),node('strong',{textContent:item.title})),keep,open);
+const entry=clash && entryOf(clash);
+if(!entry){ bar?.remove(); return; }
+if(bar?.dataset.key===clash) return;
+bar?.remove();
+bar=node('div',{id:'link-inbox'}); bar.dataset.key=clash; bar.setAttribute('role','status');
+['mousedown','pointerdown','touchstart','wheel'].forEach(t=>bar.addEventListener(t,e=>e.stopPropagation()));
+const go=node('button',{type:'button',textContent:'確かめる',className:'main'}), id=clash;
+go.addEventListener('click',()=>settle(id));
+bar.append(node('p',{},node('span',{textContent:'ほかの端末でも変わっています'}),node('strong',{textContent:entry.mapTitle})),go);
+$('cw').append(bar);
 }
+// ---- 保存ボタンの見た目 ----
+const CLOUD='<path d="M7 18.5a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 10.6a4 4 0 0 1-.5 7.9z"/>';
+const FACES={
+ready:['クラウド保存','保存',CLOUD+'<path d="M12 16.5v-5M9.8 13.4L12 11.2l2.2 2.2"/>'],
+saving:['保存中','保存中',CLOUD],
+done:['クラウド済み','保存済み',CLOUD+'<path d="M9.3 14.2l2 2 3.6-3.8"/>'],
+failed:['保存失敗','失敗',CLOUD+'<path d="M10.2 12.2l3.6 3.6M13.8 12.2l-3.6 3.6"/>']
+};
+function face(name){
+const b=$('b-cloud');
+if(!b || b.dataset.state===name) return;
+const [long,short,icon]=FACES[name];
+b.dataset.state=name;
+b.innerHTML=`<svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg><span class="long">${long}</span><span class="short" aria-hidden="true">${short}</span>`;
+b.setAttribute('aria-label',long);
+}
+let failed='', cloudTimer=0;
+function drawCloud(){ clearTimeout(cloudTimer); cloudTimer=setTimeout(async()=>{
+if(saving) return;
+const id=window.currentMapEntryId(), have=load(MAPS,{})[id], entry=entryOf(id);
+if(failed===id){ face('failed'); return; }
+const same=!!have?.rev && !!entry && !hasUnsavedChanges && have.hash===await shortHash(entry.data);
+if(!saving) face(same?'done':'ready');
+},120); }
+window.isMapInCloud=id=>!!load(MAPS,{})[id]?.rev;
 
 // ---- 端末をつなぐ画面 ----
 function dialog(id,title){
@@ -9671,38 +9750,84 @@ return d;
 }
 let panel=null, invite=null, inviteTimer=0;
 function drawLinks(){
-const b=$('b-links');
-if(b) b.textContent=link()?.devices.length ? 'つないだ端末' : '端末をつなぐ';
 if(!panel) return;
-const list=link()?.devices||[];
-panel.querySelector('.devices').replaceChildren(...list.map(d=>{
-const out=node('button',{type:'button',textContent:'外す'});
-out.setAttribute('aria-label',d.name+'を外す');
-out.addEventListener('click',async()=>{
-if(out.dataset.sure!=='1'){ out.dataset.sure='1'; out.textContent='本当に外す'; out.className='danger'; return; }
-out.disabled=true;
-try{ const me=link(); await call('DELETE','/g/'+me.gid+'/devices/'+d.id); await poll(); }catch(e){ note(explain(e)); }
-drawLinks();
+const me=link(), list=me?.devices||[];
+panel.querySelector('.devices').replaceChildren(...list.map(d=>node('li',{},node('span',{textContent:d.name}),sure('外す','本当に外す',d.name+'を外す',async()=>{ const me=link(); await call('DELETE','/g/'+me.gid+'/devices/'+d.id); await poll(); drawLinks(); }))));
+panel.querySelector('.leave').hidden=!me;
+panel.querySelector('.recovery').hidden=!me;
+panel.querySelector('.recovery button').textContent=me?.recovery ? '復元コードを作り直す' : '復元コードを作る';
+}
+// 2回押すと動くボタン
+function sure(label,ask,name,run){
+const b=node('button',{type:'button',textContent:label});
+if(name) b.setAttribute('aria-label',name);
+b.addEventListener('click',async()=>{
+if(b.dataset.sure!=='1'){ b.dataset.sure='1'; b.textContent=ask; b.classList.add('danger'); return; }
+b.disabled=true;
+try{ await run(); }catch(e){ if(e.code==='unlinked') unlinked(); note(explain(e)); }
+finally{ b.disabled=false; b.dataset.sure=''; b.textContent=label; b.classList.remove('danger'); }
 });
-return node('li',{},node('span',{textContent:d.name}),out);
-}));
-panel.querySelector('.leave').hidden=!list.length;
+return b;
+}
+async function drawShared(){
+const box=panel?.querySelector('.shared'), me=link();
+if(!box) return;
+if(!me){ box.hidden=true; return; }
+try{
+const list=((await call('GET','/g/'+me.gid,null,me)).maps||[]).filter(m=>!m.gone).sort((a,b)=>b.at-a.at);
+const maps=load(MAPS,{});
+const rows=[];
+for(const m of list){
+const title=await unseal(unb64(me.key),m.name,me.gid+m.id).catch(()=>'読めないマップ');
+const id=Object.keys(maps).find(k=>maps[k].sid===m.id), here=id && entryOf(id);
+let get=null;
+if(!here){ get=node('button',{type:'button',textContent:'一覧に入れる'}); get.addEventListener('click',async()=>{ get.disabled=true; try{ const v=await pull(m.id); if(id) setMap(id,null); setMap(putMap('',v.title,v.data),{sid:m.id,hash:await shortHash(v.data),rev:v.rev}); await drawShared(); }catch(e){ note(explain(e)); get.disabled=false; } }); }
+rows.push(node('li',{},node('span',{textContent:title},node('small',{textContent:whenLabel(m.at)})),get,sure('消す','クラウドから消す',title+'をクラウドから消す',async()=>{ await call('DELETE','/g/'+me.gid+'/maps/'+m.id); await poll(); drawCloud(); await drawShared(); })));
+}
+if(!panel) return;
+box.hidden=!rows.length;
+box.querySelector('summary').textContent=`クラウドのマップ　${rows.length}件`;
+box.querySelector('ul').replaceChildren(...rows);
+}catch(e){ if(e.code==='unlinked') unlinked(); }
+}
+function showRecovery(first=false){
+return new Promise(done=>{
+const d=dialog('recovery-dialog','復元コード');
+const code=newCode(24);
+const box=node('output',{className:'long-code',textContent:showCode(code)});
+// 控えていないコードを「あり」にしないよう、コピーしたときに有効にする
+const copy=node('button',{type:'button',textContent:'コピーして使う',className:'main',autofocus:true}), close=node('button',{type:'button',textContent:first?'あとで':'やめる'});
+d.append(node('p',{textContent:'端末をなくしたときに、クラウドのマップを取り戻すためのコードです。もう一度は表示できないので、パスワード管理アプリなどに控えてください。'}),box,node('div',{className:'row'},close,copy));
+const say=node('p',{className:'note'}); say.setAttribute('role','status'); box.after(say);
+copy.addEventListener('click',async()=>{
+copy.disabled=true;
+try{ await navigator.clipboard.writeText(showCode(code)); }catch(_e){ say.textContent='コピーできなかったので、書き写してください'; }
+try{ await makeRecovery(code); copy.hidden=true; close.textContent='閉じる'; say.textContent=say.textContent||'コピーしました。このコードが使えます'; drawLinks(); }
+catch(e){ say.textContent=explain(e); copy.disabled=false; }
+});
+close.addEventListener('click',()=>d.close());
+d.addEventListener('close',done);
+d.showModal();
+});
 }
 function note(text){ const n=panel?.querySelector('.note'); if(n) n.textContent=text||''; }
 function openLinks(code=''){
 if(panel) panel.close();
-const d=panel=dialog('link-dialog','端末をつなぐ');
+const d=panel=dialog('link-dialog','多端末連携');
 const name=node('input',{type:'text',value:myName(),maxLength:24,autocomplete:'off'});
 const typed=node('input',{type:'text',value:code?showCode(code):'',placeholder:'XXXX-XXXX-XXXX',autocomplete:'off',spellcheck:false,className:'code'});
 typed.setAttribute('autocapitalize','characters');
-const go=node('button',{type:'submit',textContent:'つなぐ',className:'main'});
-const form=node('form',{className:'enter'},node('label',{},node('span',{textContent:'相手のコード'}),typed),go);
+const go=node('button',{type:'submit',textContent:'連携',className:'main'});
+const form=node('form',{className:'enter'},node('label',{},node('span',{textContent:'相手のコード、または復元コード'}),typed),go);
 const close=node('button',{type:'button',textContent:'閉じる'});
 const leave=node('button',{type:'button',textContent:'この端末を外す',className:'leave danger'});
+const recovery=node('div',{className:'recovery'},node('button',{type:'button'}));
+recovery.firstChild.addEventListener('click',async()=>{ if(link()?.recovery && recovery.dataset.sure!=='1'){ recovery.dataset.sure='1'; note('作り直すと、前の復元コードは使えなくなります'); recovery.firstChild.textContent='本当に作り直す'; return; } recovery.dataset.sure=''; note(''); await showRecovery(); drawLinks(); });
+const shared=node('details',{className:'shared',hidden:true},node('summary'),node('ul',{className:'devices'}));
 const show=node('button',{type:'button',textContent:'QRとコードを出す',className:'show'});
 const area=node('div',{className:'invite'},show);
 const status=node('p',{className:'note'}); status.setAttribute('role','status');
-d.append(node('ul',{className:'devices'}),node('label',{},node('span',{textContent:'この端末の名前'}),name),area,form,status,node('div',{className:'row'},leave,close));
+d.append(node('ul',{className:'devices'}),node('label',{},node('span',{textContent:'この端末の名前'}),name),area,form,status,shared,recovery,node('div',{className:'row'},leave,close));
 name.addEventListener('change',async()=>{
 const v=name.value.trim()||guessName(); name.value=v;
 store(KEY+'_name',v);
@@ -9714,28 +9839,29 @@ show.addEventListener('click',async()=>{ show.disabled=true; note(''); try{ awai
 form.addEventListener('submit',async e=>{
 e.preventDefault();
 const c=readCode(typed.value);
-if(c.length!==12){ note('12文字のコードを入れてください'); typed.focus(); return; }
-go.disabled=true; note('つないでいます');
+if(c.length!==12 && c.length!==24){ note('コードは12文字、復元コードは24文字です'); typed.focus(); return; }
+go.disabled=true; note('連携しています');
 try{
+if(c.length===24){ await useRecovery(c); typed.value=''; note('復元しました'); drawLinks(); drawCloud(); await drawShared(); return; }
 const inv=await readInvite(c);
-await accept(inv);
+const lost=await accept(inv)||'';
 typed.value='';
-note(inv.name+'とつながりました');
-await poll(); drawLinks();
+note(inv.name+'と連携しました'+lost);
+await poll(); drawLinks(); drawShared();
 }catch(err){ note(explain(err)); }
 finally{ go.disabled=false; }
 });
 close.addEventListener('click',()=>d.close());
 leave.addEventListener('click',async()=>{
-if(leave.dataset.sure!=='1'){ leave.dataset.sure='1'; leave.textContent='本当に外す'; return; }
+if(leave.dataset.sure!=='1'){ leave.dataset.sure='1'; leave.textContent='本当に外す'; if(!link().devices.length && !link().recovery) note('ほかに連携した端末がないので、クラウドのマップも消えます。この端末の一覧には残ります'); return; }
 const me=link();
 try{ if(me) await call('DELETE','/g/'+me.gid+'/devices/'+me.id); }catch(e){ if(e.code!=='unlinked'){ note(explain(e)); return; } }
-store(KEY,null); d.close(); drawLinks(); showToast('この端末を外しました');
+unlinked(); d.close(); showToast('この端末の連携を外しました');
 });
 d.addEventListener('close',()=>{ if(panel===d) panel=null; invite=null; clearTimeout(inviteTimer); });
-drawLinks();
+drawLinks(); drawShared();
 d.showModal();
-if(code){ go.focus(); note('相手を確かめています'); readInvite(code).then(i=>note(i.name+'とつなぎますか')).catch(e=>note(explain(e))); }
+if(code){ go.focus(); note('相手を確かめています'); readInvite(code).then(i=>note(i.name+'と連携しますか')).catch(e=>note(explain(e))); }
 else if(matchMedia('(hover:hover)').matches) show.click(); else d.focus();
 }
 async function showInvite(area){
@@ -9745,7 +9871,7 @@ const qr=qrcode(0,'M'); qr.addData(url); qr.make();
 const n=qr.getModuleCount(); let path='';
 for(let y=0;y<n;y++) for(let x=0;x<n;x++) if(qr.isDark(y,x)) path+=`M${x} ${y}h1v1h-1z`;
 const pic=node('div',{className:'qr'});
-pic.innerHTML=`<svg viewBox="-3 -3 ${n+6} ${n+6}" role="img" aria-label="つなぐためのQR" shape-rendering="crispEdges"><path d="${path}"/></svg>`;
+pic.innerHTML=`<svg viewBox="-3 -3 ${n+6} ${n+6}" role="img" aria-label="連携用のQR" shape-rendering="crispEdges"><path d="${path}"/></svg>`;
 const copy=node('button',{type:'button',textContent:'リンクをコピー'});
 copy.addEventListener('click',async()=>{ try{ await navigator.clipboard.writeText(url); copy.textContent='コピーしました'; }catch(_e){ note('コピーできませんでした'); } });
 area.replaceChildren(pic,node('div',{},node('span',{textContent:'10分間・1回だけ'}),node('b',{textContent:showCode(inv.code)}),copy));
@@ -9755,13 +9881,13 @@ try{
 const r=await call('GET','/i/'+inv.iid);
 if(r.used){
 invite=null;
-let other='';
-if(r.reply){ const back=await readInvite((await unseal(inv.key,r.reply,inv.iid)).code); await join(back); other=back.name; }
+let other='', lost='';
+if(r.reply){ const back=await readInvite((await unseal(inv.key,r.reply,inv.iid)).code); lost=await join(back); other=back.name; drawCloud(); }
 const before=new Set((link()?.devices||[]).map(d=>d.id));
 await poll();
 other=other||(link()?.devices||[]).find(d=>!before.has(d.id))?.name||'';
-note(other?other+'とつながりました':'つながりました');
-area.replaceChildren(); drawLinks();
+note((other?other+'と連携しました':'連携しました')+lost);
+area.replaceChildren(); drawLinks(); drawShared();
 return;
 }
 }catch(e){
@@ -9776,16 +9902,31 @@ inviteTimer=setTimeout(watch,2000);
 // ---- はじめる ----
 function start(){
 if(!crypto?.subtle || !window.qrcode) return;
-const send=node('button',{type:'button',id:'b-send',textContent:'送る',hidden:true});
-send.addEventListener('click',onSend);
-const place=()=>$('tb').insertBefore(send,$('mmm-last-saved-chip')||$('m-more'));
-place();
-matchMedia('(max-width:600px),(max-height:480px) and (pointer:coarse)').addEventListener('change',()=>setTimeout(place));
-const links=node('button',{type:'button',id:'b-links',hidden:true});
+const cloud=node('button',{type:'button',id:'b-cloud',hidden:true}), links=node('button',{type:'button',id:'b-links',textContent:'連携',hidden:true});
+cloud.addEventListener('click',saveCloud);
 links.addEventListener('click',()=>openLinks());
-$('m-out').lastElementChild.append(node('hr',{id:'b-links-line',hidden:true}),links);
-drawLinks();
-const reveal=()=>['b-send','b-links','b-links-line'].forEach(id=>{ $(id).hidden=false; });
+const phone=matchMedia('(max-width:600px),(max-height:480px) and (pointer:coarse)');
+const narrow=matchMedia('(max-width:1180px)');
+// スマホでは「連携」を「…」の中に置く
+const place=()=>{
+$('tb').insertBefore(cloud,$('mmm-last-saved-chip')||$('m-more'));
+links.textContent=phone.matches ? '多端末連携' : '連携';
+if(phone.matches) $('m-more').lastElementChild.insertBefore(links,$('m-view')); else $('tb').insertBefore(links,cloud);
+// 幅が足りない画面では、使う回数の少ない2つを「書き出し・読み込み」の中へ
+if(phone.matches) return;
+if(narrow.matches) $('m-out').lastElementChild.append(links,$('b-save-as')); else $('tb').insertBefore($('b-save-as'),$('b-new'));
+};
+place();
+[phone,narrow].forEach(m=>m.addEventListener('change',()=>setTimeout(place)));
+face('ready');
+const reveal=()=>{ cloud.hidden=links.hidden=false; };
+const shown=window.showSaveState;
+window.showSaveState=function(){ const r=shown.apply(this,arguments); drawCloud(); return r; };
+const dirty=markDirty;
+markDirty=function(){ const r=dirty.apply(this,arguments); if(failed===window.currentMapEntryId()) failed=''; drawCloud(); return r; };
+// 前の版で届いたまま開いていなかったものは、一覧へ入れる
+load(OLD_BOX,[]).forEach(x=>{ try{ putMap('',x.title,x.data); }catch(_e){} });
+store(OLD_BOX,null);
 const code=()=>{
 const m=location.hash.match(/^#link=([0-9A-Za-z-]+)$/);
 if(!m) return;
@@ -9794,12 +9935,10 @@ reveal(); openLinks(readCode(m[1]));
 };
 window.addEventListener('hashchange',code);
 code();
-if(link()){ reveal(); poll().then(()=>{ live=true; drawInbox(); }); }
-else{
-live=true;
-// 中継役に届く場所でだけ「送る」を出す
-call('GET','/health',null,null).then(reveal).catch(()=>{});
-}
+if(link()){ reveal(); poll(); }
+// 保存先に届く場所でだけボタンを出す
+else call('GET','/health',null,null).then(r=>{ if(r.v>=2) reveal(); }).catch(()=>{});
+drawCloud();
 }
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',()=>setTimeout(start),{once:true}); else setTimeout(start);
 })();
