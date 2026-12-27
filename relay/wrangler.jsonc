@@ -1,0 +1,10 @@
+{
+  "name": "mymindmap-relay",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "vars": { "ORIGINS": "https://silovar-uk.github.io" },
+  "durable_objects": { "bindings": [{ "name": "BOX", "class_name": "Box" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Box"] }],
+  "ratelimits": [{ "name": "LIMIT", "namespace_id": "2701", "simple": { "limit": 20, "period": 60 } }]
+}
