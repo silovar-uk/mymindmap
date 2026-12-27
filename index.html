@@ -344,7 +344,7 @@ if(OLD_LAYOUTS[meta.layoutMode]){ const o=new Option(OLD_LAYOUTS[meta.layoutMode
 select.value=meta.layoutMode;
 }
 const LAYOUT_LABELS={radial:'放射',radial_half:'右向き',radial_fan:'扇形',horizontal:'横並び',vertical:'縦並び',outline:'リスト'};
-let meta={title:'案件マインドマップ',layoutMode:'radial',hideDone:true,showCreatedAt:true,focusMode:false,focusNodeId:null,presentationMode:false,coloringMode:'manual'};
+let meta={title:'案件マインドマップ',layoutMode:'radial',hideDone:true,showAddedAt:false,focusMode:false,focusNodeId:null,presentationMode:false,coloringMode:'manual'};
 function dk(h,f){return'#'+[1,3,5].map(i=>Math.max(0,Math.round(parseInt(h.slice(i,i+2),16)*f)).toString(16).padStart(2,'0')).join('')}
 function cfh(fill){const[r,g,b]=[1,3,5].map(i=>parseInt(fill.slice(i,i+2),16));const l=0.299*r+0.587*g+0.114*b;return{fill,stroke:dk(fill,l>160?.52:.75),text:dk(fill,l>160?.35:.6)}}
 function escapeHtml(str=''){return str.replace(/[&<>"']/g,m=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]))}
@@ -605,9 +605,9 @@ document.title=`${hasUnsavedChanges?'● ':''}${baseTitle}`;
 updateMapTitleRequirementUi();
 }
 function updateCreatedAtUi(){
-if(showCreatedAtToggle) showCreatedAtToggle.checked=!!meta?.showCreatedAt;
+if(showCreatedAtToggle) showCreatedAtToggle.checked=!!meta?.showAddedAt;
 const label=document.getElementById('show-created-at-label');
-if(label) label.textContent=meta?.showCreatedAt?'追加時間を非表示':'追加時間を表示';
+if(label) label.textContent=meta?.showAddedAt?'追加時間を非表示':'追加時間を表示';
 }
 function updatePresentationUi(){
 if(presentationToggle) presentationToggle.checked=!!meta?.presentationMode;
@@ -794,11 +794,26 @@ redoStack=[];
 updateUndoUI();
 markDirty();
 }
+// 追加時間の行がなくなった箱は、左上の位置を変えずに縮める
+function closeTimeRows(saved){
+if(meta.showAddedAt) return;
+const old=new Map((saved||[]).map(n=>[n.id,n]));
+const wide=Math.ceil((96+NODE_INNER_PAD_X*2)/GRID)*GRID;
+nodes.forEach(n=>{
+const was=old.get(n.id);
+if(!was?.h || !Number.isFinite(n.createdAt)) return;
+updateNodeMetrics(n);
+if(was.h-n.h!==GRID) return;
+n.y-=GRID/2;
+if(was.w===wide && n.w<wide) n.x+=(growsLeft(n)?1:-1)*(wide-n.w)/2;
+});
+}
 function restoreState(payload){
 nodes=(payload.nodes||[]).map(normalizeNode);
 edges=(payload.edges||[]).map(normalizeEdge);
 ensureOutlineOrders(nodes,edges);
-meta={title:(payload.meta&&payload.meta.title)||'',layoutMode:(payload.meta&&payload.meta.layoutMode)||'radial',hideDone:(payload.meta&&'hideDone' in payload.meta)?!!payload.meta.hideDone:true,showCreatedAt:(payload.meta&&'showCreatedAt' in payload.meta)?!!payload.meta.showCreatedAt:true,focusMode:!!(payload.meta&&payload.meta.focusMode),focusNodeId:(payload.meta&&payload.meta.focusNodeId)||null,presentationMode:!!(payload.meta&&payload.meta.presentationMode),coloringMode:(payload.meta&&payload.meta.coloringMode)||'manual'};
+meta={title:(payload.meta&&payload.meta.title)||'',layoutMode:(payload.meta&&payload.meta.layoutMode)||'radial',hideDone:(payload.meta&&'hideDone' in payload.meta)?!!payload.meta.hideDone:true,showAddedAt:(payload.meta&&'showAddedAt' in payload.meta)?!!payload.meta.showAddedAt:false,focusMode:!!(payload.meta&&payload.meta.focusMode),focusNodeId:(payload.meta&&payload.meta.focusNodeId)||null,presentationMode:!!(payload.meta&&payload.meta.presentationMode),coloringMode:(payload.meta&&payload.meta.coloringMode)||'manual'};
+closeTimeRows(payload.nodes);
 document.getElementById('map-title').value=meta.title;
 syncLayoutSelect();
 updateCreatedAtUi();
@@ -1808,7 +1823,7 @@ const metaNorm={
 title:(parsed.meta&&parsed.meta.title)||parsed.title||'案件マインドマップ',
 layoutMode:(parsed.meta&&parsed.meta.layoutMode)||parsed.layoutMode||'radial',
 hideDone:((parsed.meta&&'hideDone' in parsed.meta)?!!parsed.meta.hideDone:(('hideDone' in parsed)?!!parsed.hideDone:true)),
-showCreatedAt:((parsed.meta&&'showCreatedAt' in parsed.meta)?!!parsed.meta.showCreatedAt:(('showCreatedAt' in parsed)?!!parsed.showCreatedAt:true)),
+showAddedAt:((parsed.meta&&'showAddedAt' in parsed.meta)?!!parsed.meta.showAddedAt:(('showAddedAt' in parsed)?!!parsed.showAddedAt:false)),
 focusMode:!!((parsed.meta&&parsed.meta.focusMode)??parsed.focusMode),
 focusNodeId:((parsed.meta&&parsed.meta.focusNodeId)??parsed.focusNodeId)||null,
 presentationMode:!!((parsed.meta&&parsed.meta.presentationMode)??parsed.presentationMode),
@@ -2449,7 +2464,7 @@ const weight=depth<2 ? 700 : 500;
 const number=viewPrefs.numbers && !share ? getNodeNumberLabel(n,numberMap) : '';
 const title=wrapCard((number ? number+'　' : '')+(n.label||'新規案件'),`${weight} ${fontSize}px ${CARD_FONT}`,max);
 const sub=share || !n.subtext ? {lines:[],width:0} : wrapCard(n.subtext,`400 13px ${CARD_FONT}`,max);
-const created=!share && meta?.showCreatedAt && Number.isFinite(n.createdAt) ? formatNodeCreatedAt(n.createdAt) : '';
+const created=!share && meta?.showAddedAt && Number.isFinite(n.createdAt) ? formatNodeCreatedAt(n.createdAt) : '';
 const editing=inlineEdit?.id===n.id;
 const rows=editing ? inlineEdit.rows : title.lines.length;
 const textWidth=Math.max(editing ? max : title.width, sub.width, created ? 96 : 0);
@@ -3487,7 +3502,8 @@ if(!skipHistory) snapshot();
 nodes=(d.nodes||[]).map(normalizeNode);
 edges=(d.edges||[]).map(normalizeEdge);
 ensureOutlineOrders(nodes,edges);
-meta={title:(d.meta&&d.meta.title)||'案件マインドマップ',layoutMode:(d.meta&&d.meta.layoutMode)||'radial',hideDone:(d.meta&&'hideDone' in d.meta)?!!d.meta.hideDone:true,focusMode:!!(d.meta&&d.meta.focusMode),focusNodeId:(d.meta&&d.meta.focusNodeId)||null,presentationMode:!!(d.meta&&d.meta.presentationMode),coloringMode:(d.meta&&d.meta.coloringMode)||'manual'};
+meta={title:(d.meta&&d.meta.title)||'案件マインドマップ',layoutMode:(d.meta&&d.meta.layoutMode)||'radial',hideDone:(d.meta&&'hideDone' in d.meta)?!!d.meta.hideDone:true,showAddedAt:!!d.meta?.showAddedAt,focusMode:!!(d.meta&&d.meta.focusMode),focusNodeId:(d.meta&&d.meta.focusNodeId)||null,presentationMode:!!(d.meta&&d.meta.presentationMode),coloringMode:(d.meta&&d.meta.coloringMode)||'manual'};
+closeTimeRows(d.nodes);
 document.getElementById('map-title').value=meta.title;
 syncMapTitleAndPrimaryNode();
 syncLayoutSelect();
@@ -5769,10 +5785,11 @@ showToast(meta.presentationMode?'共有表示をONにしました':'共有表示
 if(showCreatedAtToggle){
 showCreatedAtToggle.addEventListener('change',e=>{
 snapshot();
-meta.showCreatedAt=!!e.target.checked;
+meta.showAddedAt=!!e.target.checked;
+nodes.forEach(n=>keepNodeEdge(n,()=>updateNodeMetrics(n)));
 updateCreatedAtUi();
 renderNow();
-showToast(meta.showCreatedAt?'追加時間を表示しました':'追加時間を非表示にしました');
+showToast(meta.showAddedAt?'追加時間を表示しました':'追加時間を非表示にしました');
 });
 }
 document.getElementById('b-outline').addEventListener('click',()=>{ if(!ensureMapTitle({toast:true,focus:true})) return; setOutlineOpen(!appEl.classList.contains('outline-open')); });
@@ -5938,7 +5955,7 @@ meta={
 title:'',
 layoutMode:(initialPreset.meta&&initialPreset.meta.layoutMode)||'horizontal',
 hideDone:true,
-showCreatedAt:false,
+showAddedAt:false,
 presentationMode:false
 };
 document.getElementById('map-title').value='';
@@ -5990,7 +6007,7 @@ openEp(nodeId);
 // 前の内容を消さずに、まっさらなマップから始める
 function startNewMap(opts){
 window.beginNewMap?.(opts);
-meta={title:'',layoutMode:'horizontal',hideDone:true,showCreatedAt:false,presentationMode:false};
+meta={title:'',layoutMode:'horizontal',hideDone:true,showAddedAt:false,presentationMode:false};
 document.getElementById('map-title').value='';
 syncLayoutSelect();
 updateCreatedAtUi();
@@ -7882,7 +7899,7 @@ const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 let timer=0,touched=false,known=0,mapId=newId(),seen={},base='',warned=false;
 const library=()=>window.MmmSaveRestoreLibrary;
 const entryId=id=>/^(auto|browser)_/.test(id)?id:'auto_'+id;
-const contentOf=(ns,es,m)=>JSON.stringify([ns,es,m.title||'',m.layoutMode||'']);
+const contentOf=(ns,es,m)=>JSON.stringify([ns,es,m.title||'',m.layoutMode||'',!!m.showAddedAt]);
 const content=()=>contentOf(currentNodes(),edges,meta);
 // ---- 更新履歴 ----
 // 1件＝{t:時刻, k:'add'|'edit'|'del', id, f:欄（空は箱の文字）, b:前, a:後, d:端末名}。マップと一緒に保存する
@@ -9450,7 +9467,7 @@ bar.style.left=Math.max(6,Math.min(cw.clientWidth-bar.offsetWidth-6,x))+'px';
 bar.style.top=y+'px';
 bar.style.visibility=(bottom<0 || y>cw.clientHeight-10) ? 'hidden' : 'visible';
 };
-updateCreatedAtUi=function(){ const t=$('show-created-at-toggle'); if(t) t.checked=!!meta?.showCreatedAt; const l=$('show-created-at-label'); if(l) l.textContent='追加時間を表示'; };
+updateCreatedAtUi=function(){ const t=$('show-created-at-toggle'); if(t) t.checked=!!meta?.showAddedAt; const l=$('show-created-at-label'); if(l) l.textContent='追加時間を表示'; };
 updateCreatedAtUi();
 updateQuickbar();
 // データパネルの並びを組み直す
