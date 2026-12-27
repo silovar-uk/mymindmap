@@ -2756,8 +2756,10 @@ if(n) c.halo={id:targetId,el:svgEl('rect',{x:-n.w/2-6,y:-n.h/2-6,width:n.w+12,he
 let blankPress=null;
 let writeSpot=null;
 let writeSpotTimer=null;
-function showWriteSpot(point){
+let writeSpotTap=null;
+function showWriteSpot(point,tap){
 hideWriteSpot();
+writeSpotTap={...tap,time:Date.now()};
 const x=Math.round((point.x-NODE_INNER_PAD_X)/GRID)*GRID;
 const y=Math.round((point.y-GRID)/GRID)*GRID;
 writeSpot={x,y,w:GRID*7,h:GRID*2};
@@ -2771,6 +2773,10 @@ function hideWriteSpot(){
 clearTimeout(writeSpotTimer);
 writeSpot=null;
 document.getElementById('SL').textContent='';
+}
+// 続けて2回押したときは、印から少しずれていても同じ場所とみなす（縮小表示中も指の幅で判定する）
+function isDoubleTap(e){
+return !!writeSpot && Date.now()-writeSpotTap.time<500 && Math.hypot(e.clientX-writeSpotTap.x,e.clientY-writeSpotTap.y)<(lastPointerType==='touch'?44:10);
 }
 function isOnWriteSpot(p){
 const s=writeSpot;
@@ -4373,7 +4379,7 @@ return;
 }
 const wr=cw.getBoundingClientRect();
 lastCanvasBlankWorldPoint=toS(e.clientX-wr.left,e.clientY-wr.top);
-if(!e.shiftKey && isOnWriteSpot(lastCanvasBlankWorldPoint)){
+if(!e.shiftKey && (isOnWriteSpot(lastCanvasBlankWorldPoint) || isDoubleTap(e))){
 e.preventDefault();
 e.stopPropagation();
 writeAtSpot();
@@ -4409,7 +4415,9 @@ psx=e.clientX-vx;
 psy=e.clientY-vy;
 }
 });
-document.addEventListener('mousemove',e=>{
+document.addEventListener('mousemove',canvasMove);
+document.addEventListener('mouseup',canvasRelease);
+function canvasMove(e){
 if(drag){
 const rb=sv.getBoundingClientRect();
 const pt=toS(e.clientX-rb.left,e.clientY-rb.top);
@@ -4457,8 +4465,8 @@ vy=e.clientY-psy;
 applyT();
 syncViewportUi();
 }
-});
-document.addEventListener('mouseup',e=>{
+}
+function canvasRelease(e){
 if(marquee){
 if(!marquee.moved && !marquee.additive){
 clearSelection();
@@ -4469,7 +4477,7 @@ marquee=null;
 }
 const finishedDrag=drag;
 drag=null;
-if(pan && blankPress && mode!=='edge' && Math.hypot(e.clientX-blankPress.x,e.clientY-blankPress.y)<5) showWriteSpot(blankPress.point);
+if(pan && blankPress && mode!=='edge' && Math.hypot(e.clientX-blankPress.x,e.clientY-blankPress.y)<5) showWriteSpot(blankPress.point,{x:e.clientX,y:e.clientY});
 blankPress=null;
 pan=false;
 if(finishedDrag?.copy){
@@ -4489,7 +4497,7 @@ finishedDrag.ids.map(nb).filter(Boolean).forEach(n=>{ n.x+=d.dx; n.y+=d.dy; });
 renderNow();
 }
 }
-});
+}
 sv.addEventListener('contextmenu',e=>e.preventDefault());
 function zoomViewportAt(mx,my,factor){
 const ns=Math.min(3,Math.max(.15,vs*factor));
@@ -4566,8 +4574,80 @@ cm.style.display='none';
 hideTooltip();
 hideWriteSpot();
 }
+// ---- 箱を長押しするとつかめる。そのまま動かし、別の箱に重ねて離すと子になる ----
+const LIFT_DELAY=380;
+let liftTimer=null;
+let lift=null;
+let liftEnded=false;
+function liftNode(id,pointerId,x,y){
+if(!nb(id) || !flushOpenEditors(null)) return;
+cm.style.display='none';
+hideTooltip();
+hideWriteSpot();
+lastNodeClick={id:null,time:0};
+if(!isSelected(id)) setSingleSelection(id);
+else{ activeNodeId=id; selectedEdgeId=null; }
+lift={pointerId,startX:x,startY:y,x,y,moved:false,frame:0};
+renderNow();
+const rb=sv.getBoundingClientRect();
+const ids=[...selectedNodeIds];
+drag={ids,primaryId:id,attachTarget:null,startMouse:toS(x-rb.left,y-rb.top),startPositions:Object.fromEntries(ids.map(i=>[i,{x:nb(i).x,y:nb(i).y}])),moved:false};
+NL.querySelectorAll('.node-card').forEach(el=>el.classList.toggle('is-lifted',selectedNodeIds.has(el.dataset.id)));
+navigator.vibrate?.(12);
+}
+function moveLift(e){
+lift.x=e.clientX;
+lift.y=e.clientY;
+if(!lift.moved){
+if(Math.hypot(lift.x-lift.startX,lift.y-lift.startY)<TOUCH_SLOP) return;
+lift.moved=true;
+lift.frame=requestAnimationFrame(panAtEdge);
+}
+canvasMove({clientX:lift.x,clientY:lift.y});
+}
+// つかんだまま画面の端へ寄せると、その向きへ紙を送る
+function panAtEdge(){
+if(!lift) return;
+const rb=cw.getBoundingClientRect();
+const pull=(p,from,to)=>p<from+44 ? Math.min(1,(from+44-p)/44) : p>to-44 ? -Math.min(1,(p-to+44)/44) : 0;
+const dx=pull(lift.x,rb.left,rb.right)*7, dy=pull(lift.y,rb.top,rb.bottom)*7;
+if(dx || dy){
+moveViewportBy(dx,dy);
+canvasMove({clientX:lift.x,clientY:lift.y});
+}
+lift.frame=requestAnimationFrame(panAtEdge);
+}
+function endLift(e){
+cancelAnimationFrame(lift.frame);
+lift=null;
+liftEnded=true;
+if(e.type==='pointerup') canvasRelease(e);
+else if(drag){
+// 着信などで途切れたら、つかむ前の位置に戻す
+const d=drag;
+drag=null;
+if(d.moved){
+Object.entries(d.startPositions).forEach(([id,p])=>Object.assign(nb(id),p));
+undoStack.pop();
+}
+}
+renderNow();
+}
+// 離したあとに続くマウスの動作で、選択が変わらないようにする
+sv.addEventListener('touchend',e=>{ if(liftEnded && e.cancelable) e.preventDefault(); },{passive:false});
+cw.addEventListener('contextmenu',e=>{
+if(!lift && !(touchPoints.size && e.target.closest('.node-card'))) return;
+e.preventDefault();
+e.stopImmediatePropagation();
+},true);
 sv.addEventListener('pointerdown',e=>{
-if(e.pointerType!=='touch' || touchPoints.size>=2) return;
+if(e.pointerType!=='touch' || touchPoints.size>=2 || lift) return;
+liftEnded=false;
+clearTimeout(liftTimer);
+const card=!glideFrame && !touchPoints.size && mode==='select' && !e.target.closest('[data-action]') && e.target.closest('.node-card');
+if(card) liftTimer=setTimeout(()=>{
+if(touchPoints.size===1 && touchPoints.has(e.pointerId) && !touchPan.moved) liftNode(card.dataset.id,e.pointerId,e.clientX,e.clientY);
+},LIFT_DELAY);
 // 滑っている間に触れたら止めるだけにして、箱を選ばない
 if(stopGlide()) e.preventDefault();
 touchPoints.set(e.pointerId,{x:e.clientX,y:e.clientY});
@@ -4577,6 +4657,7 @@ else{ beginTouchMove(); touchPan.trail=[]; }
 window.addEventListener('pointermove',e=>{
 const point=touchPoints.get(e.pointerId);
 if(!point) return;
+if(lift){ moveLift(e); return; }
 if(touchPoints.size===2){
 const before=touchSpan();
 point.x=e.clientX;
@@ -4600,6 +4681,8 @@ if(touchPan.trail.length>12) touchPan.trail.shift();
 });
 function endTouch(e){
 if(!touchPoints.delete(e.pointerId)) return;
+clearTimeout(liftTimer);
+if(lift){ touchPan=null; endLift(e); return; }
 if(touchPoints.size){ touchPan.trail=[]; return; }
 const recent=touchPan.trail.filter(p=>e.timeStamp-p.t<80);
 touchPan=null;
@@ -8915,6 +8998,8 @@ body.is-copying,body.is-copying *{cursor:copy !important}
 #mmm-last-saved-chip{border:0 !important;background:none !important;box-shadow:none !important;clip-path:none !important;padding:0 6px !important;margin:0 !important;color:var(--c-sub) !important;font:400 13px var(--font-ui-ja) !important;min-height:0 !important}
 /* キャンバス */
 .node-ctl{opacity:0;cursor:pointer}
+@media (any-pointer:coarse){#cw,#cw svg{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}#inline-editor{-webkit-user-select:text;user-select:text}}
+.node-card.is-lifted{filter:drop-shadow(0 7px 7px rgba(60,45,15,.34))}
 .node-text-hit,.write-spot{cursor:text}
 .node-rules{opacity:0}
 .node-card:hover .node-rules{opacity:.45}
@@ -9028,8 +9113,13 @@ body,#app{height:100dvh !important}
 #m-more .tb-key{display:none}
 #cw #quickbar{left:8px !important;right:8px !important;top:auto !important;bottom:8px !important;width:auto !important;max-width:none !important;padding:4px !important;overflow:visible !important}
 #cw #quickbar button{min-height:48px !important;height:48px !important;min-width:0 !important;max-width:none !important;padding:0 4px !important;font-size:14px !important;overflow:visible !important;text-overflow:clip !important}
-#cw #quickbar>button{flex:1 1 auto !important}
-#cw #quickbar>#qb-more,#cw #quickbar>#qb-color{min-width:44px !important}
+#cw #quickbar button{display:flex;align-items:center;justify-content:center}
+#cw #quickbar>button{flex:1 1 0 !important;flex-direction:column;gap:3px;height:56px !important;min-height:56px !important;padding:0 !important;font-size:12px !important;line-height:1.2 !important}
+#quickbar svg{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+#quickbar svg .new{stroke:var(--sf-orange,#a8481c);stroke-width:2.4}
+#quickbar svg .dot{stroke:var(--c-sub);stroke-width:1.2}
+#cw #qb-more-pop button{gap:12px}
+#cw #qb-more-pop button svg{width:22px;height:22px}
 #cw #qb-more-pop{position:absolute;right:0;bottom:calc(100% + 6px);min-width:180px;padding:4px;background:var(--c-card);border:1px solid var(--c-line);border-radius:6px;box-shadow:0 2px 8px rgba(60,45,15,.12);display:flex;flex-direction:column}
 #cw #qb-more-pop[hidden]{display:none}
 #cw #qb-tones:not([hidden]){position:absolute;left:0;right:0;bottom:calc(100% + 6px);padding:4px;background:var(--c-card);border:1px solid var(--c-line);border-radius:6px;box-shadow:0 2px 8px rgba(60,45,15,.12);display:flex;justify-content:space-around}
@@ -9179,6 +9269,32 @@ moreButton.setAttribute('aria-expanded',String(open));
 setBarMore(false);
 morePop.addEventListener('click',()=>setBarMore(false));
 document.addEventListener('pointerdown',e=>{ if(!bar.contains(e.target)) setBarMore(false); },true);
+// スマホの下の操作は、絵と短い名前の組で見せる。足す操作は、増える場所を＋で示す
+const BAR_ICONS={
+'qb-edit':'<path d="M4 20l1-4.5L16.2 4.3a1.7 1.7 0 0 1 2.4 0l1.1 1.1a1.7 1.7 0 0 1 0 2.4L8.5 19z"/><path d="M14 6.5l3.5 3.5"/>',
+'qb-child':'<rect x="1.5" y="8" width="8.5" height="8" rx="1.5"/><path d="M10 12h4"/><path class="new" d="M19 8.5v7M15.5 12h7"/>',
+'qb-sibling':'<path d="M8 6.5H3v11h5"/><rect x="8" y="2.5" width="13" height="8" rx="1.5"/><path class="new" d="M14.5 14v7M11 17.5h7"/>',
+'qb-color':'<circle class="dot" cx="12" cy="7.5" r="5" fill="#ffd42a"/><circle class="dot" cx="7" cy="15.5" r="5" fill="#e9a27c"/><circle class="dot" cx="17" cy="15.5" r="5" fill="#8dbb7f"/>',
+'qb-more':'<path stroke-width="3.4" d="M5 12h.01M12 12h.01M19 12h.01"/>',
+'qb-connect':'<rect x="2" y="3" width="8" height="6.5" rx="1.5"/><rect x="14" y="14.5" width="8" height="6.5" rx="1.5"/><path d="M6 9.5v8.2h7.5M10.8 15l2.7 2.7-2.7 2.7"/>',
+'qb-done':'<rect x="3.5" y="3.5" width="17" height="17" rx="2.5"/><path d="M7.8 12.3l3 3 5.6-6.3"/>',
+'qb-undone':'<rect x="3.5" y="3.5" width="17" height="17" rx="2.5"/>',
+'qb-link':'<path d="M10 14a4.2 4.2 0 0 0 6 0l3.5-3.5a4.2 4.2 0 0 0-6-6L12 6"/><path d="M14 10a4.2 4.2 0 0 0-6 0l-3.5 3.5a4.2 4.2 0 0 0 6 6L12 18"/>',
+'qb-detail':'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
+'qb-delete':'<path d="M4 6.5h16M9 6.5V4h6v2.5M6 6.5l1 14h10l1-14M10 10.5v6M14 10.5v6"/>',
+'qb-reverse':'<path d="M4 8h15M15.5 4.5L19 8l-3.5 3.5M20 16H5M8.5 12.5L5 16l3.5 3.5"/>',
+'qb-stack-right':'<rect x="5" y="2.5" width="14" height="5" rx="1.2"/><rect x="5" y="9.5" width="14" height="5" rx="1.2"/><rect x="5" y="16.5" width="14" height="5" rx="1.2"/>',
+'qb-grid-right':'<rect x="2.5" y="5" width="8" height="5.5" rx="1.2"/><rect x="13.5" y="5" width="8" height="5.5" rx="1.2"/><rect x="2.5" y="13.5" width="8" height="5.5" rx="1.2"/><rect x="13.5" y="13.5" width="8" height="5.5" rx="1.2"/>'
+};
+// 押している最中に中身を作り直さないよう、変わったときだけ書き換える
+function setFace(b,label,icon){
+const face=(icon||'')+'|'+label;
+if(b.dataset.face===face) return;
+b.dataset.face=face;
+b.textContent=label;
+if(icon) b.insertAdjacentHTML('afterbegin',`<svg viewBox="0 0 24 24" aria-hidden="true">${BAR_ICONS[icon]}</svg>`);
+}
+setFace(moreButton,'その他','qb-more');
 const BAR_MAIN=['qb-edit','qb-child','qb-sibling','qb-color'];
 let barKey='',revealTimer=null;
 // 下の操作に隠れた箱は、2回押しを待ってから見える位置まで紙を動かす
@@ -9219,18 +9335,21 @@ let byPointer=true;
 window.addEventListener('pointerdown',()=>{ byPointer=true; },true);
 window.addEventListener('keydown',e=>{ if(!/^(Shift|Control|Meta|Alt)$/.test(e.key)){ byPointer=false; bar.style.display='none'; } },true);
 updateQuickbar=function(){
-const config=(!byPointer || inlineEdit || ep.style.display==='block' || eep.style.display==='block' || mode==='edge' || drag?.moved) ? [] : getQuickbarConfig();
+const config=(!byPointer || inlineEdit || ep.style.display==='block' || eep.style.display==='block' || mode==='edge' || drag?.moved || lift) ? [] : getQuickbarConfig();
 barButtons.forEach(b=>{ b.style.display='none'; });
 if(!config.length){ bar.style.display='none'; bar.setAttribute('aria-hidden','true'); barKey=''; setBarMore(false); setTonesOpen(false); return; }
 if(phone.matches && !selectedEdgeId) config.splice(-1,0,{id:'qb-color',label:'色',action:'color'});
 else setTonesOpen(false);
 const folded=phone.matches && config.length>5;
-moreButton.style.display=folded ? 'block' : 'none';
+moreButton.style.display=folded ? 'flex' : 'none';
 config.forEach(item=>{
 const b=$(item.id);
 const parent=folded && !BAR_MAIN.includes(item.id) ? morePop : bar;
 if(parent===morePop) morePop.append(b); else bar.insertBefore(b,moreButton);
-b.style.display=''; b.textContent=phone.matches && item.id==='qb-sibling' ? '同じ階層' : phone.matches && item.label==='未完了に戻す' ? '未完了' : item.label; b.dataset.action=item.action;
+b.style.display='';
+if(!phone.matches) setFace(b,item.label);
+else setFace(b,item.id==='qb-sibling' ? '同じ階層' : item.label==='未完了に戻す' ? '未完了' : item.label,item.label==='未完了に戻す' ? 'qb-undone' : item.id);
+b.dataset.action=item.action;
 b.className=item.tone||'';
 });
 bar.style.display='flex';
