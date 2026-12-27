@@ -5936,7 +5936,7 @@ nid=2;
 undoStack=[];
 redoStack=[];
 vs=1; vx=0; vy=0;
-runInitialBoot({fresh:true});
+runInitialBoot({fresh:true,tapped:true});
 markSaved();
 }
 function openNewMap(){
@@ -6014,14 +6014,18 @@ d.querySelector('ul').append(li);
 // 開いている間は、後ろのマップにキー操作を渡さない
 const hold=e=>{ if(d.open) e.stopImmediatePropagation(); };
 ['keydown','paste','copy'].forEach(t=>window.addEventListener(t,hold,true));
-d.addEventListener('click',e=>{ const v=e.target.closest('button')?.value; if(v) d.close(v); });
-d.addEventListener('close',()=>{
+d.addEventListener('click',e=>{ const v=e.target.closest('button')?.value; if(v){ d.close(v); finish(); } });
+d.addEventListener('close',finish);
+let finished=false;
+function finish(){
+if(finished) return;
+finished=true;
 ['keydown','paste','copy'].forEach(t=>window.removeEventListener(t,hold,true));
 d.remove();
 const v=d.returnValue;
 if(v==='new') startNewMap();
 else{ if(v && v!=='resume') window.MmmSaveRestoreLibrary.openMap(v); focusCanvasForShortcuts(); }
-});
+}
 document.body.appendChild(d);
 d.showModal();
 }
@@ -6046,7 +6050,26 @@ document.body.appendChild(d);
 d.showModal();
 input.select();
 }
-function runInitialBoot({fresh=false}={}){
+// ページを開いた直後は、画面に1回触れるまでキーボードを出せない。最初のタップで出す
+let keyboardWaiting=false, waitingTouch=null;
+cw.addEventListener('touchstart',e=>{ waitingTouch=keyboardWaiting && inlineEdit && e.touches.length===1 ? {x:e.touches[0].clientX,y:e.touches[0].clientY} : null; },{capture:true,passive:true});
+cw.addEventListener('touchend',e=>{
+const from=waitingTouch, to=e.changedTouches[0];
+waitingTouch=null;
+if(!from || !inlineEdit || Math.hypot(to.clientX-from.x,to.clientY-from.y)>8) return;
+keyboardWaiting=false;
+e.preventDefault();
+e.stopPropagation();
+const keep=inlineEdit;
+inlineEdit=null;
+inlineEl.blur();
+inlineEdit=keep;
+inlineEl.focus({preventScroll:true});
+inlineEl.select();
+},{capture:true,passive:false});
+inlineEl.addEventListener('input',()=>{ keyboardWaiting=false; });
+function runInitialBoot({fresh=false,tapped=false}={}){
+keyboardWaiting=false;
 const boot={source:'starter',phase:'prepare'};
 updateBootState(boot);
 const loadedFromUrl=tryLoadSharedMapFromUrl();
@@ -6101,7 +6124,7 @@ updateBootState(boot);
 placeGraphAtViewportCenter({resetViewport:true});
 if(starterNode){
 const compactViewport=window.innerWidth<=820 || document.getElementById('app')?.classList.contains('mobile-mode');
-const hero=getHeroViewportForNode(starterNode,{zoom:compactViewport?0.92:1.18,screenYRatio:compactViewport?0.5:0.41});
+const hero=getHeroViewportForNode(starterNode,{zoom:compactViewport?0.92:1.18,screenYRatio:compactViewport?0.3:0.41});
 vs=hero.zoom;
 vx=hero.vx;
 vy=hero.vy;
@@ -6115,11 +6138,14 @@ setStartSceneOpen(false);
 if(starterNode){
 boot.phase='editing';
 updateBootState(boot);
-requestAnimationFrame(()=>requestAnimationFrame(()=>{
+const write=()=>{
 openBootEditorForNode(starterNode.id);
 boot.phase='ready';
 updateBootState(boot);
-}));
+};
+// スマホのキーボードは、押した操作の中ですぐ入力欄を選ばないと出ない
+if(tapped) write();
+else requestAnimationFrame(()=>requestAnimationFrame(()=>{ write(); keyboardWaiting=true; }));
 }else{
 boot.phase='ready';
 updateBootState(boot);
