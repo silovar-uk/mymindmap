@@ -2917,13 +2917,13 @@ renderNow();
 return true;
 }
 // 選んだ箱だけを、マップの並び順で字下げした箇条書きにする
-function selectionText(){
+function selectionText(ids=selectedNodeIds){
 const h=getHierarchyMaps();
 const lines=[], seen=new Set();
 const walk=(id,depth)=>{
 if(seen.has(id)) return;
 seen.add(id);
-const n=nb(id), picked=selectedNodeIds.has(id);
+const n=nb(id), picked=ids.has(id);
 if(n && picked){
 const label=inlineEdit?.id===id ? inlineEl.value : n.label;
 lines.push('  '.repeat(depth)+'- '+(oneLine(label)||oneLine(n.label)));
@@ -9288,14 +9288,14 @@ tb.addEventListener('keydown',e=>{ const d=e.target.closest('details[open]'); if
 $('b-edge').addEventListener('click',e=>{ if(mode==='edge'){ e.stopImmediatePropagation(); sm('select'); } },true);
 // 選択中の操作
 const bar=$('quickbar');
-[['qb-detail','詳細'],['qb-sibling','同じ階層に追加'],['qb-reverse','向きを反転']].forEach(([id,label])=>{
+[['qb-detail','詳細'],['qb-sibling','同じ階層に追加'],['qb-reverse','向きを反転'],['qb-branch-text','枝をテキストに']].forEach(([id,label])=>{
 const b=document.createElement('button');
 b.type='button'; b.id=id; b.textContent=label;
 b.addEventListener('click',()=>runQuickbarAction(b.dataset.action));
 bar.insertBefore(b,$('qb-delete'));
 });
 bar.addEventListener('mousedown',e=>e.stopPropagation());
-const order=['qb-edit','qb-child','qb-sibling','qb-connect','qb-stack-right','qb-grid-right','qb-link','qb-detail','qb-reverse','qb-delete'];
+const order=['qb-edit','qb-child','qb-sibling','qb-connect','qb-stack-right','qb-grid-right','qb-link','qb-branch-text','qb-detail','qb-reverse','qb-delete'];
 order.forEach(id=>bar.appendChild($(id)));
 const colorButton=button('qb-color','色',()=>setTonesOpen(tones.hidden));
 bar.append(colorButton);
@@ -9353,6 +9353,7 @@ const BAR_ICONS={
 'qb-more':'<path stroke-width="3.4" d="M5 12h.01M12 12h.01M19 12h.01"/>',
 'qb-connect':'<rect x="2" y="3" width="8" height="6.5" rx="1.5"/><rect x="14" y="14.5" width="8" height="6.5" rx="1.5"/><path d="M6 9.5v8.2h7.5M10.8 15l2.7 2.7-2.7 2.7"/>',
 'qb-link':'<path d="M10 14a4.2 4.2 0 0 0 6 0l3.5-3.5a4.2 4.2 0 0 0-6-6L12 6"/><path d="M14 10a4.2 4.2 0 0 0-6 0l-3.5 3.5a4.2 4.2 0 0 0 6 6L12 18"/>',
+'qb-branch-text':'<path d="M4 6h16M8 11h12M8 16h8M4 11h.01M4 16h.01"/>',
 'qb-detail':'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
 'qb-delete':'<path d="M4 6.5h16M9 6.5V4h6v2.5M6 6.5l1 14h10l1-14M10 10.5v6M14 10.5v6"/>',
 'qb-reverse':'<path d="M4 8h15M15.5 4.5L19 8l-3.5 3.5M20 16H5M8.5 12.5L5 16l3.5 3.5"/>',
@@ -9393,6 +9394,7 @@ revealTimer=setTimeout(revealAboveBar,560);
 phone.addEventListener('change',()=>{ placeToolbar(); barKey=''; updateQuickbar(); });
 const previousRun=runQuickbarAction;
 runQuickbarAction=function(action){
+if(action==='branch-text'){ if(activeNodeId) window.showTextSheet(selectionText(new Set([activeNodeId,...getDescendantIds(activeNodeId)]))); return; }
 if(action==='edit-detail'){ if(activeNodeId) openEp(activeNodeId,{detail:true}); return; }
 return previousRun.apply(this,arguments);
 };
@@ -9401,14 +9403,14 @@ if(selectedEdgeId && eb(selectedEdgeId)) return [{id:'qb-edit',label:'線の名�
 if(selectedNodeIds.size>1) return [{id:'qb-stack-right',label:'縦に整列',action:'selection-stack-right'},{id:'qb-grid-right',label:'2列に整列',action:'selection-grid-right'},{id:'qb-delete',label:'消す',action:'delete',tone:'danger'}];
 const n=activeNodeId && nb(activeNodeId);
 if(!n) return [];
-return [{id:'qb-edit',label:'書く',action:'edit'},{id:'qb-child',label:'子を追加',action:'add-child'},{id:'qb-sibling',label:'同じ階層に追加',action:'add-sibling'},{id:'qb-connect',label:'つなぐ',action:'connect'},getNodeRelatedUrl(n)&&{id:'qb-link',label:'リンク',action:'open-related-url'},{id:'qb-detail',label:'詳細',action:'edit-detail'},{id:'qb-delete',label:'消す',action:'delete',tone:'danger'}].filter(Boolean);
+return [{id:'qb-edit',label:'書く',action:'edit'},{id:'qb-child',label:'子を追加',action:'add-child'},{id:'qb-sibling',label:'同じ階層に追加',action:'add-sibling'},{id:'qb-connect',label:'つなぐ',action:'connect'},getNodeRelatedUrl(n)&&{id:'qb-link',label:'リンク',action:'open-related-url'},phone.matches&&getDescendantIds(n.id).length>0&&{id:'qb-branch-text',label:'枝をテキストに',action:'branch-text'},{id:'qb-detail',label:'詳細',action:'edit-detail'},{id:'qb-delete',label:'消す',action:'delete',tone:'danger'}].filter(Boolean);
 };
 // 書き続けている間は出さず、ポインターで選んだときに出す
 let byPointer=true;
 window.addEventListener('pointerdown',()=>{ byPointer=true; },true);
 window.addEventListener('keydown',e=>{ if(!/^(Shift|Control|Meta|Alt)$/.test(e.key)){ byPointer=false; bar.style.display='none'; } },true);
 updateQuickbar=function(){
-const config=(!byPointer || inlineEdit || ep.style.display==='block' || eep.style.display==='block' || mode==='edge' || drag?.moved || lift) ? [] : getQuickbarConfig();
+const config=(!byPointer || window.picking || inlineEdit || ep.style.display==='block' || eep.style.display==='block' || mode==='edge' || drag?.moved || lift) ? [] : getQuickbarConfig();
 barButtons.forEach(b=>{ b.style.display='none'; });
 if(!config.length){ bar.style.display='none'; bar.setAttribute('aria-hidden','true'); barKey=''; setBarMore(false); setTonesOpen(false); return; }
 if(phone.matches && !selectedEdgeId) config.splice(-1,0,{id:'qb-color',label:'色',action:'color'});
@@ -9635,6 +9637,203 @@ closeInlineEditor=function(){ const r=close.apply(this,arguments); sync(); retur
 inlineEl.addEventListener('input',sync);
 view.addEventListener('scroll',sync);
 view.addEventListener('resize',()=>{ sync(); if(writing()) revealInlineEditor(); });
+})();
+</script>
+<style id="pick-style">
+#pick-start{position:absolute;z-index:70;right:12px;bottom:calc(16px + env(safe-area-inset-bottom,0px));height:48px;padding:0 16px 0 12px;display:flex;align-items:center;gap:6px;border:1px solid var(--c-line);border-radius:24px;background:var(--c-card);box-shadow:0 2px 8px rgba(60,45,15,.15);color:var(--c-ink);font:500 14px/1 var(--font-ui-ja);white-space:nowrap;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+#pick-layer{position:absolute;z-index:71;inset:0;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#pick-layer svg{display:block;width:100%;height:100%}
+#pick-layer path{fill:var(--c-focus);fill-opacity:.09;stroke:var(--c-focus);stroke-width:2.5;stroke-dasharray:7 6;stroke-linecap:round;stroke-linejoin:round}
+#pick-bar{position:absolute;z-index:72;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));max-width:480px;margin:auto;box-sizing:border-box;padding:4px;background:var(--c-card);border:1px solid var(--c-line);border-radius:6px;box-shadow:0 2px 8px rgba(60,45,15,.12);color:var(--c-ink);font:500 12px/1.2 var(--font-ui-ja)}
+#pick-bar>div{display:flex;align-items:center}
+#pick-bar b{flex:1 1 0;text-align:center;font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
+#pick-bar button{flex:1 1 0;min-width:0;height:56px;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:0;border-radius:4px;background:none;color:inherit;font:inherit;white-space:nowrap;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+#pick-bar button:active,#pick-bar button[aria-expanded=true],#pick-start:active{background:var(--c-hover)}
+#pick-bar button:disabled{opacity:.38}
+#pick-bar button[data-act=delete]{color:var(--c-danger)}
+#pick-bar .pick-tones{border-bottom:1px solid var(--c-line)}
+#pick-bar .pick-tones span{width:32px;height:32px;border-radius:50%;background:var(--tone);border:1px solid var(--tone-edge)}
+#pick-bar .pick-tones button[aria-pressed=true] span{outline:2px solid var(--c-ink);outline-offset:3px}
+:is(#pick-start,#pick-bar) svg{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+:is(#pick-start,#pick-layer,#pick-bar,#pick-bar>div)[hidden]{display:none}
+#text-sheet pre{margin:0 0 8px;padding:12px;max-height:min(46dvh,360px);overflow:auto;overscroll-behavior:contain;border-radius:4px;background:var(--c-paper);font:400 14px/1.7 var(--font-ui-ja);white-space:pre-wrap;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
+</style>
+<script id="pick-ui">
+(function(){
+'use strict';
+const touch=matchMedia('(pointer:coarse)');
+const SVG=(d,extra='')=>`<svg viewBox="0 0 24 24" aria-hidden="true"${extra}>${d}</svg>`;
+const html=t=>{ const d=document.createElement('template'); d.innerHTML=t.trim(); return d.content.firstChild; };
+const start=html(`<button type="button" id="pick-start" hidden>${SVG('<path stroke-dasharray="3 3.4" d="M12 4c5 0 9 2.6 9 6s-4 6-9 6-9-2.600-9-6 4-6 9-6z"/><path d="M7 15.500c-1 2 .5 3.500-1 5.500"/>')}囲んで選択</button>`);
+const layer=html('<div id="pick-layer" hidden><svg aria-hidden="true"><path d=""/></svg></div>');
+const item=(act,label,d)=>`<button type="button" data-act="${act}">${SVG(d)}${label}</button>`;
+const bar=html(`<div id="pick-bar" role="toolbar" aria-label="囲んで選んだ箱の操作" hidden><div class="pick-tones" role="group" aria-label="箱の色" hidden></div><div class="pick-main"><b role="status"></b>${item('text','テキスト','<path d="M5 6h14M5 11h14M5 16h9"/>')}${item('tone','色','<circle cx="12" cy="7.500" r="4.500"/><circle cx="7.500" cy="15.500" r="4.500"/><circle cx="16.500" cy="15.500" r="4.500"/>')}${item('delete','消す','<path d="M4 6.500h16M9 6.500V4h6v2.500M6 6.500l1 14h10l1-14M10 10.500v6M14 10.500v6"/>')}${item('end','やめる','<path d="M6 6l12 12M18 6L6 18"/>')}</div></div>`);
+const tones=bar.firstElementChild, loop=layer.querySelector('path');
+const act=name=>bar.querySelector(`[data-act=${name}]`);
+const TONE_NAMES={kaki:'薄い柿',ai:'濃い藍',wakaba:'薄い若葉',sticker:'黄色'};
+TONE_ORDER.forEach(tone=>{
+const b=html(`<button type="button" aria-label="${TONE_NAMES[tone]||'色なし'}"><span></span></button>`);
+b.addEventListener('click',()=>{ setTone(tone); sync(); });
+tones.append(b);
+});
+window.picking=false;
+function sync(){
+start.hidden=window.picking || !touch.matches || !!inlineEdit || mode!=='select' || selectedNodeIds.size>0 || !!selectedEdgeId || nodes.length<2 || ep.style.display==='block' || eep.style.display==='block';
+layer.hidden=bar.hidden=!window.picking;
+if(!window.picking) return;
+const list=[...selectedNodeIds].map(nb).filter(Boolean);
+bar.querySelector('b').textContent=list.length+'件';
+['text','tone','delete'].forEach(k=>{ act(k).disabled=!list.length; });
+tones.hidden=!list.length || !showTones || (points.size>0 && tones.hidden);
+act('tone').setAttribute('aria-expanded',String(!tones.hidden));
+TONE_ORDER.forEach((tone,i)=>{
+const c=TONES[tone]?.[isPaper()?'paper':'dark'] || {fill:isPaper()?'#fffdf8':'#141a23',edge:'var(--c-sub)'}, b=tones.children[i];
+b.style.setProperty('--tone',c.fill); b.style.setProperty('--tone-edge',c.edge);
+b.setAttribute('aria-pressed',String(!!list.length && list.every(n=>n.tone===tone)));
+});
+}
+function choose(ids){
+selectedNodeIds=new Set(ids);
+activeNodeId=ids[ids.length-1]||null;
+selectedEdgeId=null;
+renderNow(); sync();
+}
+function begin(){
+stopGlide(); hideWriteSpot(); hideTooltip();
+window.picking=true; showTones=true; tones.hidden=true; points.clear(); trail=null; loop.setAttribute('d','');
+choose([]);
+}
+function end(){
+if(!window.picking) return;
+window.picking=false; points.clear(); trail=null;
+clearSelection(); renderNow(); sync();
+}
+// ---- 1本指で囲む、軽く触れて足し引き、2本指で紙を動かす ----
+const points=new Map();
+let trail=null, moved=false, many=false, base=[], showTones=true;
+const spot=e=>{ const r=layer.getBoundingClientRect(); return {x:e.clientX-r.left,y:e.clientY-r.top}; };
+const span=()=>{ const [a,b]=[...points.values()]; return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))}; };
+// ほぼまっすぐなぞったときは、それを対角線にした四角とみなす
+function shape(){
+const a=trail[0], z=trail[trail.length-1];
+const area=Math.abs(trail.reduce((t,p,i)=>{ const q=trail[(i+1)%trail.length]; return t+p.x*q.y-q.x*p.y; },0))/2;
+if(area<.12*((z.x-a.x)**2+(z.y-a.y)**2)) return [a,{x:z.x,y:a.y},z,{x:a.x,y:z.y}];
+return trail;
+}
+function within(poly,x,y){
+let hit=false;
+for(let i=0,j=poly.length-1;i<poly.length;j=i++){
+const a=poly[i], b=poly[j];
+if((a.y>y)!==(b.y>y) && x<(b.x-a.x)*(y-a.y)/(b.y-a.y)+a.x) hit=!hit;
+}
+return hit;
+}
+// 箱の4割以上が中に入っていれば選ぶ
+function caught(poly){
+return getVisibleNodes().filter(n=>{
+const b=getScreenNodeBounds(n);
+let c=0;
+for(let i=0;i<7;i++) for(let k=0;k<3;k++) if(within(poly,b.x+b.w*(i+.5)/7,b.y+b.h*(k+.5)/3)) c++;
+return c>=21*.4;
+}).map(n=>n.id);
+}
+const same=ids=>ids.length===selectedNodeIds.size && ids.every(id=>selectedNodeIds.has(id));
+layer.addEventListener('pointerdown',e=>{
+e.preventDefault();
+if(points.size>=2) return;
+try{ layer.setPointerCapture(e.pointerId); }catch(_e){}
+points.set(e.pointerId,spot(e));
+if(points.size===1){ many=moved=false; trail=[spot(e)]; base=[...selectedNodeIds]; return; }
+// 2本目の指が触れたら、囲みかけはなかったことにする
+many=true; trail=null; loop.setAttribute('d','');
+if(!same(base)) choose(base);
+});
+layer.addEventListener('pointermove',e=>{
+const p=points.get(e.pointerId);
+if(!p) return;
+const q=spot(e);
+if(many){
+if(points.size<2) return;
+const before=span();
+Object.assign(p,q);
+const after=span();
+vx+=after.x-before.x; vy+=after.y-before.y;
+zoomViewportAt(after.x,after.y,after.d/before.d);
+return;
+}
+Object.assign(p,q);
+const last=trail[trail.length-1];
+if(!moved && Math.hypot(q.x-trail[0].x,q.y-trail[0].y)<8) return;
+moved=true;
+if(Math.hypot(q.x-last.x,q.y-last.y)<3) return;
+trail.push(q);
+const poly=shape();
+loop.setAttribute('d','M'+poly.map(v=>v.x.toFixed(1)+' '+v.y.toFixed(1)).join('L')+'Z');
+const ids=[...new Set([...base,...caught(poly)])];
+if(!same(ids)) choose(ids);
+});
+function lift(e){
+if(!points.delete(e.pointerId)) return;
+if(points.size) return;
+loop.setAttribute('d','');
+if(!many && !moved && trail && e.type==='pointerup'){
+const {x,y}=trail[0], pad=6;
+const hit=getVisibleNodes().filter(n=>{ const b=getScreenNodeBounds(n); return x>=b.x-pad && x<=b.x+b.w+pad && y>=b.y-pad && y<=b.y+b.h+pad; }).pop();
+if(hit) choose(isSelected(hit.id) ? base.filter(id=>id!==hit.id) : [...base,hit.id]);
+}else if(e.type==='pointercancel' && !many && !same(base)) choose(base);
+trail=null;
+sync();
+}
+layer.addEventListener('pointerup',lift);
+layer.addEventListener('pointercancel',lift);
+['mousedown','mouseup','click','dblclick','contextmenu','touchstart','touchend'].forEach(t=>layer.addEventListener(t,e=>{ e.stopPropagation(); if(e.cancelable) e.preventDefault(); },{passive:false}));
+[start,bar].forEach(el=>['mousedown','touchstart'].forEach(t=>el.addEventListener(t,e=>e.stopPropagation(),{passive:true})));
+start.addEventListener('click',begin);
+bar.addEventListener('click',e=>{
+switch(e.target.closest('[data-act]')?.dataset.act){
+case 'text': window.showTextSheet(selectionText()); break;
+case 'tone': showTones=!showTones; sync(); break;
+case 'delete': runQuickbarAction('delete'); end(); break;
+case 'end': end(); break;
+}
+});
+// 上のメニューを使うときは、囲むのを終える
+document.getElementById('tb').addEventListener('pointerdown',end,true);
+window.addEventListener('keydown',e=>{ if(window.picking && e.key==='Escape' && !document.querySelector('dialog[open]')){ e.stopImmediatePropagation(); end(); } },true);
+
+// ---- テキストの受け渡し ----
+window.showTextSheet=function(text){
+if(!text) return;
+const d=html('<dialog id="text-sheet" class="link-dialog" aria-labelledby="text-sheet-title"><h2 id="text-sheet-title">テキスト</h2><pre tabindex="0"></pre><p class="note" role="status"></p><div class="row"><button type="button" value="close">閉じる</button><button type="button" value="share">送る</button><button type="button" value="copy" class="main">コピー</button></div></dialog>');
+const note=d.querySelector('.note'), copy=d.querySelector('[value=copy]');
+d.querySelector('pre').textContent=text;
+d.querySelector('[value=share]').hidden=!navigator.share;
+const hold=e=>{ if(d.open) e.stopImmediatePropagation(); };
+['keydown','paste','copy','cut'].forEach(t=>window.addEventListener(t,hold,true));
+d.addEventListener('close',()=>{ ['keydown','paste','copy','cut'].forEach(t=>window.removeEventListener(t,hold,true)); d.remove(); });
+d.addEventListener('click',async e=>{
+const v=e.target.closest('button')?.value;
+if(v==='close') d.close();
+if(v==='copy'){
+try{ await navigator.clipboard.writeText(text); note.textContent='コピーしました'; }
+catch(_e){ getSelection().selectAllChildren(d.querySelector('pre')); note.textContent='コピーできませんでした。文字を長押ししてコピーしてください'; }
+}
+if(v==='share'){
+try{ await navigator.share({text}); }catch(err){ if(err.name!=='AbortError') note.textContent='送れませんでした。コピーを使ってください'; }
+}
+});
+document.body.append(d);
+d.showModal();
+copy.focus({preventScroll:true});
+};
+function boot(){
+document.getElementById('cw').append(start,layer,bar);
+const before=updateQuickbar;
+updateQuickbar=function(){ const r=before.apply(this,arguments); sync(); return r; };
+touch.addEventListener('change',sync);
+sync();
+}
+if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',boot,{once:true}); else boot();
 })();
 </script>
 <style id="device-link-style">
@@ -9933,7 +10132,7 @@ clash=''; drawClash(); drawLinks(); drawCloud();
 }
 let pollTimer=0, lastUse=Date.now(), polling=false, clash='';
 ['pointerdown','keydown','input'].forEach(t=>window.addEventListener(t,()=>{ lastUse=Date.now(); },true));
-const busy=()=>!!inlineEdit || !!drag || !!touchPoints.size || saving || !!document.querySelector('dialog[open]') || ep.style.display==='block' || eep.style.display==='block';
+const busy=()=>!!inlineEdit || !!window.picking || !!drag || !!touchPoints.size || saving || !!document.querySelector('dialog[open]') || ep.style.display==='block' || eep.style.display==='block';
 async function fetchChanges(){
 const me=link();
 if(!me) return;
