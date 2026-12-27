@@ -813,9 +813,10 @@ nid=payload.nid||Math.max(
 clearSelection();
 renderNow();
 }
-function restoreHistory(p){
+function restoreHistory(p,undo=false){
 window.returnToMap?.(p.mapId);
 restoreState(p);
+window.noteChanges?.({undo});
 markDirty();
 }
 function updateUndoUI(){
@@ -4909,7 +4910,7 @@ centerViewAtZoom(vs);
 document.getElementById('b-undo').addEventListener('click',()=>{
 if(!undoStack.length) return;
 redoStack.push(JSON.stringify({nodes,edges,nid,meta,mapId:window.currentMapId?.()}));
-restoreHistory(JSON.parse(undoStack.pop()));
+restoreHistory(JSON.parse(undoStack.pop()),true);
 updateUndoUI();
 renderNow();
 });
@@ -5666,6 +5667,7 @@ return null;
 }
 }
 function setIoOpen(open){
+if(open) window.toggleMapLog?.(false);
 if(!!open && appEl.classList.contains('outline-open')) setOutlineOpen(false);
 appEl.classList.toggle('io-open', !!open);
 const topBtn=document.getElementById('b-io');
@@ -7842,6 +7844,66 @@ const library=()=>window.MmmSaveRestoreLibrary;
 const entryId=id=>/^(auto|browser)_/.test(id)?id:'auto_'+id;
 const contentOf=(ns,es,m)=>JSON.stringify([ns,es,m.title||'',m.layoutMode||'']);
 const content=()=>contentOf(currentNodes(),edges,meta);
+// ---- 更新履歴 ----
+// 1件＝{t:時刻, k:'add'|'edit'|'del', id, f:欄（空は箱の文字）, b:前, a:後, d:端末名}。マップと一緒に保存する
+const LOG_MAX=300, SAME_WORK=60e3;
+const FIELDS=[['label',''],['subtext','sub'],['relatedUrl','url']];
+const clip=v=>{ const c=[...String(v||'').replace(/\s+/g,' ').trim()]; return c.length>80 ? c.slice(0,80).join('')+'…' : c.join(''); };
+const facts=n=>FIELDS.map(([key])=>String(n[key]||''));
+let log=[], logged=new Map();
+window.mapLog=()=>log;
+// 履歴がまだないマップは、箱に残っている追加時刻から起こす
+function openLog(saved,list){
+log=Array.isArray(saved) ? saved.filter(x=>x && Number.isFinite(x.t) && ['add','edit','del'].includes(x.k)).slice(-LOG_MAX)
+: list.filter(n=>Number.isFinite(n.createdAt)).sort((a,b)=>a.createdAt-b.createdAt).slice(-LOG_MAX).map(n=>({t:n.createdAt,k:'add',id:n.id,a:clip(n.label)}));
+logged=new Map(list.map(n=>[n.id,facts(n)]));
+window.drawMapLog?.();
+}
+function addLog(e,undo){
+const mine=x=>x.id===e.id && (x.f||'')===(e.f||'');
+if(undo){
+// 「戻す」で打ち消された分は、履歴からも外す
+for(let i=log.length-1;i>=0;i--){
+const x=log[i];
+if(x.id!==e.id || (x.k==='edit' && !mine(x))) continue;
+if((e.k==='add' && x.k==='del') || (e.k==='del' && x.k==='add')){ log.splice(i,1); return; }
+if(e.k==='edit' && mine(x) && x.a===e.b){ x.a=e.a; if(x.k==='edit' && x.b===x.a) log.splice(i,1); return; }
+break;
+}
+}
+// 同じ箱を続けて直している間は、1件にまとめる
+const last=log[log.length-1];
+if(!undo && e.k==='edit' && last && mine(last) && last.k!=='del' && last.d===e.d && e.t-last.t<SAME_WORK){
+last.a=e.a; last.t=e.t;
+if(last.k==='edit' && last.b===last.a) log.pop();
+return;
+}
+log.push(e);
+}
+// 前に記録したときとの差を履歴に足す。書いている途中の箱は、書き終わってから
+window.noteChanges=function({undo=false,all=false}={}){
+const app=document.getElementById('app');
+if(app.dataset.bootPhase!=='ready' || app.dataset.bootSource==='share') return;
+const list=all ? currentNodes() : nodes;
+if(!logged){ openLog(null,list); return; }
+if(isBlank(list)) return;
+const writing=all ? null : inlineEdit?.id;
+const t=Date.now(), d=window.deviceName?.()||'';
+const ids=new Set(list.map(n=>n.id));
+let changed=false;
+const put=e=>{ addLog({t,...e,...(d?{d}:{})},undo); changed=true; };
+[...logged].forEach(([id,v])=>{ if(!ids.has(id)){ put({k:'del',id,b:clip(v[0])}); logged.delete(id); } });
+list.forEach(n=>{
+if(n.id===writing) return;
+const now=facts(n), was=logged.get(n.id);
+if(!was) put({k:'add',id:n.id,a:clip(now[0])});
+else FIELDS.forEach(([,f],i)=>{ if(now[i]!==was[i]) put({k:'edit',id:n.id,...(f?{f,n:clip(now[0])}:{}),b:clip(was[i]),a:clip(now[i])}); });
+if(!was || now.some((v,i)=>v!==was[i])) logged.set(n.id,now);
+});
+if(!changed) return;
+if(log.length>LOG_MAX) log=log.slice(-LOG_MAX);
+window.drawMapLog?.();
+};
 const isBlank=list=>!list.length || (list.length===1 && ['サンプル','新規案件',''].includes(String(list[0].label||'').trim()) && !list[0].subtext);
 function putInList(id,state,at){
 const lib=library().read();
@@ -7879,7 +7941,7 @@ window.beginNewMap=function({keep=true}={}){
 const unlisted=window.isMapUnlisted();
 if(keep && unlisted) window.saveMapNow(); else save();
 if(!keep && unlisted && (stored()?.mapId||'')===mapId) localStorage.removeItem(K);
-clearTimeout(timer); mapId=newId(); touched=false; known=0; base=''; rememberTab('new'); showSaveState('');
+clearTimeout(timer); mapId=newId(); touched=false; known=0; base=''; openLog([],[]); rememberTab('new'); showSaveState('');
 };
 let saveState='';
 window.showSaveState=function(v=saveState){
@@ -7911,12 +7973,16 @@ window.isMapUnlisted=()=>!isBlank(currentNodes()) && !library()?.read().items.so
 window.bindMap=function(id,at){
 clearTimeout(timer);
 mapId=id; seen[id]=at; base=content(); touched=true;
+openLog(library().read().items.find(x=>x.id===id)?.data?.log,nodes);
 save();
 };
 window.returnToMap=function(id){
-if(!id || id===mapId) return;
+if(!id || id===mapId){ window.noteChanges(); return; }
 save();
 mapId=id; base='';
+const old=library()?.read().items.find(x=>x.id===entryId(id))?.data;
+openLog(old?.log,old?.nodes||[]);
+if(!old) logged=null;
 };
 function stored(){try{const p=JSON.parse(localStorage.getItem(K)||'null');return p?.state?.nodes?.length?p:null}catch(e){return null}}
 // 書きかけの文字も含める
@@ -7926,7 +7992,7 @@ const value=tidyLabel(document.getElementById('inline-editor').value);
 if(!value) return inlineEdit.fresh ? nodes.filter(n=>n.id!==inlineEdit.id) : nodes;
 return nodes.map(n=>n.id===inlineEdit.id ? {...n,label:value} : n);
 }
-function save(force=false){
+function save(force=false,leaving=false){
 clearTimeout(timer);
 // 共有URLで開いたマップは、自分の続きを上書きしない
 const app=document.getElementById('app');
@@ -7948,8 +8014,9 @@ if(other && !before.listed && !isBlank(before.state.nodes)){
 const id=entryId(before.mapId||'first');
 if(!library().read().items.some(x=>x.id===id || sameMap(x.data,before.state))) putInList(id,before.state,before.savedAt);
 }
+window.noteChanges({all:leaving});
 const savedAt=Date.now();
-const state={nodes:list,edges:edges.filter(e=>ids.has(e.from)&&ids.has(e.to)),nid,meta};
+const state={nodes:list,edges:edges.filter(e=>ids.has(e.from)&&ids.has(e.to)),nid,meta,log};
 const listed=syncList(state,savedAt,force);
 localStorage.setItem(K,JSON.stringify({savedAt,mapId,listed,appVersion:typeof APP_VERSION!=='undefined'?APP_VERSION:'',mapTitle:meta.title||'',state,viewport:{vx,vy,vs,w:cw.clientWidth,h:cw.clientHeight},selection:{activeNodeId}}));
 known=savedAt;
@@ -8011,6 +8078,7 @@ const entry=items.find(x=>x.id===entryId(mapId)) || items.find(x=>sameMap(x.data
 if(entry){ mapId=entry.id; seen[mapId]=entry.updatedAt; }
 else if(p.listed) seen[mapId]=p.savedAt;
 base=content();
+openLog(p.state.log,nodes);
 touched=false;
 clearTimeout(timer);
 rememberTab(mapId);
@@ -8020,16 +8088,16 @@ return want && entryId(want)===entryId(mapId) ? 'same' : 'last';
 };
 // 一覧やJSONから別のマップを開くときも、いまの内容を「一覧」へ残す
 const replace=replaceMapData;
-replaceMapData=function(){ save(); const out=replace.apply(this,arguments); mapId=newId(); base=''; return out; };
+replaceMapData=function(){ save(); const out=replace.apply(this,arguments); mapId=newId(); base=''; openLog(null,nodes); return out; };
 const mark=markDirty;
 markDirty=function(){ mark.apply(this,arguments); schedule(); };
 document.addEventListener('input',schedule,{capture:true,passive:true});
 document.addEventListener('change',schedule,{capture:true,passive:true});
 // 箱を動かしている途中で保存が済んでいたら、離したあとにもう一度
 document.addEventListener('pointerup',()=>setTimeout(()=>{ if(content()!==base) schedule(); }),true);
-document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='hidden') save(); },true);
-window.addEventListener('pagehide',()=>save(),true);
-window.addEventListener('beforeunload',()=>save(),true);
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='hidden') save(false,true); },true);
+window.addEventListener('pagehide',()=>save(false,true),true);
+window.addEventListener('beforeunload',()=>save(false,true),true);
 })();
 </script><script id="patch-v1-9-16-remove-outliner">
 (function(){
@@ -9149,7 +9217,7 @@ copyText.innerHTML='選択中をテキストでコピー<span class="tb-key">Ctr
 $('b-expand-all').textContent='折りたたみをすべて開く';
 const items=[
 $('mmm-restore-open'),$('map-title'),sep(),$('b-undo'),$('b-redo'),sep(),$('b-add'),$('b-edge'),sep(),$('layout-mode'),$('b-auto'),gap,
-menu('m-view','表示',[row('show-created-at-toggle'),check('numbers-toggle','番号を表示',viewPrefs.numbers,v=>setViewPref('numbers',v)),row('presentation-toggle'),check('dark-toggle','暗い表示',viewPrefs.theme==='dark',v=>setViewPref('theme',v?'dark':'paper')),'-',button('b-fit-view','全体を見る',()=>fitV()),$('b-expand-all'),$('b-branch-focus'),'-',$('b-color-depth'),$('b-color-branch')]),
+button('b-map-log','履歴',()=>window.toggleMapLog()),menu('m-view','表示',[row('show-created-at-toggle'),check('numbers-toggle','番号を表示',viewPrefs.numbers,v=>setViewPref('numbers',v)),row('presentation-toggle'),check('dark-toggle','暗い表示',viewPrefs.theme==='dark',v=>setViewPref('theme',v?'dark':'paper')),'-',button('b-fit-view','全体を見る',()=>fitV()),$('b-expand-all'),$('b-branch-focus'),'-',$('b-color-depth'),$('b-color-branch')]),
 menu('m-out','書き出し・読み込み',[copyText,$('b-png'),$('png-export-inline'),button('b-data','データ（JSON・テキスト）',()=>setIoOpen(!appEl.classList.contains('io-open'))),'-',$('mmm-json-load'),'-',$('mmm-cleanup-open'),$('b-clear')]),
 $('mmm-last-saved-chip'),button('b-save-as','別名保存',()=>askSaveAs()),button('b-new','新規',()=>openNewMap())
 ];
@@ -9165,7 +9233,7 @@ function placeToolbar(){
 more.open=false;
 if(phone.matches){
 const line=()=>document.createElement('hr');
-more.lastElementChild.replaceChildren(...inMore.slice(0,5).map($),line(),$('m-view'),$('m-out'),line(),$('b-save-as'),$('b-new'));
+more.lastElementChild.replaceChildren(...inMore.slice(0,5).map($),line(),$('b-map-log'),$('m-view'),$('m-out'),line(),$('b-save-as'),$('b-new'));
 }else{
 items.filter(Boolean).forEach(el=>tb.insertBefore(el,more));
 more.lastElementChild.replaceChildren();
@@ -9366,6 +9434,110 @@ const start=()=>{ try{ init(); }finally{ requestAnimationFrame(()=>document.docu
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',start,{once:true}); else start();
 })();
 </script>
+<style id="map-log-style">
+#main{position:relative}
+#map-log{position:absolute;z-index:75;top:0;right:0;bottom:0;box-sizing:border-box;width:min(360px,100%);display:flex;flex-direction:column;background:var(--c-card);border-left:1px solid var(--c-line);color:var(--c-ink);font:400 14px/1.6 var(--font-ui-ja)}
+#map-log[hidden]{display:none}
+#map-log header{flex:none;display:flex;align-items:center;justify-content:space-between;padding:8px 8px 8px 16px;border-bottom:1px solid var(--c-line)}
+#map-log h2{margin:0;font-size:16px;line-height:24px;font-weight:700}
+#map-log button{min-height:36px;padding:0 12px;border:0;border-radius:4px;background:none;color:var(--c-ink);font:500 14px/1 var(--font-ui-ja);cursor:pointer}
+#map-log button:hover,#map-log summary:hover{background:var(--c-hover)}
+#map-log :is(button,summary):focus-visible{outline:2px solid var(--c-focus);outline-offset:-2px}
+#map-log .log-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-bottom:env(safe-area-inset-bottom,0px)}
+#map-log .log-empty{margin:0;padding:24px 16px;color:var(--c-sub)}
+#map-log details{border-bottom:1px solid var(--c-line)}
+#map-log summary{display:grid;grid-template-columns:1fr 12px;gap:0 8px;align-items:center;padding:10px 16px;list-style:none;cursor:pointer}
+#map-log summary::-webkit-details-marker{display:none}
+#map-log summary strong{font-weight:700;font-variant-numeric:tabular-nums}
+#map-log summary span{grid-column:1;font-size:13px;color:var(--c-sub);overflow-wrap:anywhere}
+#map-log summary svg{grid-row:1;grid-column:2;width:12px;height:12px;fill:none;stroke:var(--c-sub);stroke-width:1.5}
+#map-log details[open] summary svg{transform:rotate(180deg)}
+#map-log ol{list-style:none;margin:0;padding:0 16px 12px}
+#map-log li{display:grid;grid-template-columns:auto 4.2em minmax(0,1fr);gap:0 10px;padding:4px 0}
+#map-log li time{min-width:2.8em;font-size:13px;line-height:22px;color:var(--c-sub);font-variant-numeric:tabular-nums;white-space:nowrap}
+#map-log li b{font-size:13px;line-height:22px;font-weight:500;white-space:nowrap}
+#map-log li[data-kind=del] b{color:var(--c-danger)}
+#map-log li p{margin:0;line-height:22px;overflow-wrap:anywhere}
+#map-log li :is(del,small){display:block;font-size:13px;color:var(--c-sub)}
+@media (max-width:600px),(max-height:480px) and (pointer:coarse){
+#map-log{width:100%;border-left:0}
+#map-log button{min-height:44px}
+}
+</style>
+<script id="map-log-ui">
+(function(){
+'use strict';
+const REST=30*60e3;
+const KINDS={add:'追加',edit:'書き換え',del:'削除'}, FIELD={sub:'補足',url:'URL'};
+const el=(tag,props={},...kids)=>{ const n=Object.assign(document.createElement(tag),props); n.append(...kids.filter(Boolean)); return n; };
+const pad=v=>String(v).padStart(2,'0');
+const clock=t=>{ const d=new Date(t); return d.getHours()+':'+pad(d.getMinutes()); };
+const sameDay=(a,b)=>new Date(a).toDateString()===new Date(b).toDateString();
+let panel=null, shut=new Set(), opened=new Set();
+// 30分あいたら、次の束にする
+function bundles(list){
+const out=[];
+[...list].sort((a,b)=>a.t-b.t).forEach(x=>{
+const g=out[out.length-1];
+if(g && x.t-g[g.length-1].t<REST) g.push(x); else out.push([x]);
+});
+return out.reverse();
+}
+function line(x,far,who){
+const p=el('p');
+if(x.f) p.append(el('small',{textContent:`${x.n||''}の${FIELD[x.f]||''}`}));
+if(x.k==='edit'){ if(x.b) p.append(el('del',{textContent:x.b})); p.append(x.a||'（なし）'); }
+else p.append((x.k==='del'?x.b:x.a)||'（文字なし）');
+if(who && x.d) p.append(el('small',{textContent:x.d}));
+const li=el('li',{},el('time',{textContent:far?whenLabel(x.t):clock(x.t),dateTime:new Date(x.t).toISOString()}),el('b',{textContent:KINDS[x.k]}),p);
+li.dataset.kind=x.k;
+return li;
+}
+function bundle(g,newest){
+const from=g[0].t, to=g[g.length-1].t, far=!sameDay(from,to);
+const names=[...new Set(g.map(x=>x.d).filter(Boolean))];
+const counts=Object.keys(KINDS).map(k=>[KINDS[k],g.filter(x=>x.k===k).length]).filter(x=>x[1]).map(x=>x.join(' '));
+const when=whenLabel(from)+(clock(from)===clock(to)&&!far?'':'〜'+(far?whenLabel(to):clock(to)));
+const sum=el('summary',{},el('strong',{textContent:when}),el('span',{textContent:[counts.join('・'),names.join('・')].filter(Boolean).join('　')}));
+sum.insertAdjacentHTML('beforeend','<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5L5 6.5L8 3.5"/></svg>');
+const box=el('details',{open:newest?!shut.has(from):opened.has(from)},sum,el('ol',{},...[...g].reverse().map(x=>line(x,far,names.length>1))));
+sum.addEventListener('click',()=>{ const will=!box.open; (will?opened:shut).add(from); (will?shut:opened).delete(from); });
+return box;
+}
+function draw(){
+if(!panel || panel.hidden) return;
+const body=panel.querySelector('.log-body'), top=body.scrollTop, list=window.mapLog();
+const at=[...body.querySelectorAll('summary')].indexOf(document.activeElement);
+body.replaceChildren(...(list.length ? bundles(list).map((g,i)=>bundle(g,i===0)) : [el('p',{className:'log-empty',textContent:'履歴はまだありません'})]));
+body.scrollTop=top;
+if(at>=0) body.querySelectorAll('summary')[at]?.focus({preventScroll:true});
+}
+function make(){
+const close=el('button',{type:'button',textContent:'閉じる'});
+close.addEventListener('click',()=>toggle(false));
+panel=el('aside',{id:'map-log',hidden:true},el('header',{},el('h2',{textContent:'更新履歴'}),close),el('div',{className:'log-body',tabIndex:-1}));
+panel.setAttribute('aria-label','更新履歴');
+document.getElementById('main').append(panel);
+}
+// 履歴の中で押したキーを、後ろのマップに渡さない
+window.addEventListener('keydown',e=>{
+if(!panel || panel.hidden || !panel.contains(e.target)) return;
+e.stopImmediatePropagation();
+if(e.key==='Escape'){ e.preventDefault(); toggle(false); }
+},true);
+function toggle(open=!panel || panel.hidden){
+if(!panel){ if(!open) return; make(); }
+if(panel.hidden===!open) return;
+if(open){ setIoOpen(false); if(inlineEdit) commitInlineEditor(); window.noteChanges(); }
+panel.hidden=!open;
+document.getElementById('b-map-log')?.setAttribute('aria-expanded',String(open));
+if(open){ draw(); panel.querySelector('.log-body').scrollTop=0; panel.querySelector('button').focus({preventScroll:true}); }
+else focusCanvasForShortcuts();
+}
+window.toggleMapLog=toggle;
+window.drawMapLog=draw;
+})();
+</script>
 <style id="device-link-style">
 #app #tb :is(#b-cloud,#b-links)[hidden]{display:none !important}
 #app #tb #b-cloud{display:inline-flex;align-items:center;gap:6px}
@@ -9373,7 +9545,7 @@ if(document.readyState==='loading') document.addEventListener('DOMContentLoaded'
 #app #tb #b-cloud .short{display:none}
 #app #tb #b-cloud .long{min-width:6em;text-align:left}
 #app #tb #mmm-last-saved-chip:not([data-failed=true]){display:none !important}
-@media (max-width:1340px){#tb .tb-sep{display:none}#app #tb #b-cloud .long{display:none}#app #tb #b-cloud .short{display:block;min-width:4em;text-align:left}}
+@media (max-width:1500px){#tb .tb-sep{display:none}#app #tb #b-cloud .long{display:none}#app #tb #b-cloud .short{display:block;min-width:4em;text-align:left}}
 #app #tb #b-cloud[data-state=done]{color:var(--c-sub) !important}
 #app #tb #b-cloud[data-state=failed]{color:var(--c-danger) !important}
 #app #tb #b-cloud[data-state=saving]{opacity:.6}
@@ -9498,6 +9670,7 @@ if(/Windows/.test(ua)) return 'Windows PC';
 return 'PC';
 }
 const myName=()=>link()?.name||load(KEY+'_name','')||guessName();
+window.deviceName=myName;
 
 // ---- 組に入る・外れる ----
 async function newGroup(){
