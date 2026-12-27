@@ -4501,6 +4501,21 @@ const LIFT_DELAY=380;
 let liftTimer=null;
 let lift=null;
 let liftEnded=false;
+// 位置は g の transform が持つので、中身を1枚包んでそこだけ大きくする
+function raiseCards(ids,state){
+NL.querySelectorAll('.node-card').forEach(el=>{
+if(!ids.includes(el.dataset.id)) return;
+const n=nb(el.dataset.id);
+const body=document.createElementNS('http://www.w3.org/2000/svg','g');
+body.setAttribute('class','node-lift');
+// 縮小表示の小さな箱でも、指の下で大きくなったと分かる幅だけふくらませる
+body.style.setProperty('--lift',(1+Math.min(.45,Math.max(.1,20/(n.w*vs)))).toFixed(3));
+body.append(...el.childNodes);
+el.append(body);
+el.classList.add(state);
+if(state==='is-lifted') svgEl('rect',{class:'node-ripple',x:-n.w/2-3,y:-n.h/2-3,width:n.w+6,height:n.h+6,rx:7,fill:'none',stroke:resolvePaint(n).line,'stroke-width':2.5/vs,'pointer-events':'none'},body);
+});
+}
 function liftNode(id,pointerId,x,y){
 if(!nb(id) || !flushOpenEditors(null)) return;
 cm.style.display='none';
@@ -4514,7 +4529,7 @@ renderNow();
 const rb=sv.getBoundingClientRect();
 const ids=[...selectedNodeIds];
 drag={ids,primaryId:id,attachTarget:null,startMouse:toS(x-rb.left,y-rb.top),startPositions:Object.fromEntries(ids.map(i=>[i,{x:nb(i).x,y:nb(i).y}])),moved:false};
-NL.querySelectorAll('.node-card').forEach(el=>el.classList.toggle('is-lifted',selectedNodeIds.has(el.dataset.id)));
+raiseCards(ids,'is-lifted');
 navigator.vibrate?.(12);
 }
 function moveLift(e){
@@ -4540,6 +4555,7 @@ canvasMove({clientX:lift.x,clientY:lift.y});
 lift.frame=requestAnimationFrame(panAtEdge);
 }
 function endLift(e){
+const held=drag?.ids||[];
 cancelAnimationFrame(lift.frame);
 lift=null;
 liftEnded=true;
@@ -4554,6 +4570,7 @@ undoStack.pop();
 }
 }
 renderNow();
+raiseCards(held,'is-dropped');
 }
 // 離したあとに続くマウスの動作で、選択が変わらないようにする
 sv.addEventListener('touchend',e=>{ if(liftEnded && e.cancelable) e.preventDefault(); },{passive:false});
@@ -8933,7 +8950,15 @@ body.is-copying,body.is-copying *{cursor:copy !important}
 /* キャンバス */
 .node-ctl{opacity:0;cursor:pointer}
 @media (any-pointer:coarse){#cw,#cw svg{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}#inline-editor{-webkit-user-select:text;user-select:text}}
-.node-card.is-lifted{filter:drop-shadow(0 7px 7px rgba(60,45,15,.34))}
+.node-card.is-lifted{filter:drop-shadow(0 9px 8px rgba(60,45,15,.38))}
+.node-lift{transform-origin:0 0}
+.is-lifted .node-lift{transform:scale(var(--lift));animation:node-lift .26s cubic-bezier(.3,1.7,.5,1)}
+.is-dropped .node-lift{animation:node-drop .2s cubic-bezier(.3,0,.3,1)}
+.node-ripple{opacity:0;animation:node-ripple .5s ease-out}
+@keyframes node-lift{from{transform:scale(1)}}
+@keyframes node-drop{from{transform:scale(var(--lift))}60%{transform:scale(.97)}}
+@keyframes node-ripple{from{opacity:.9;transform:scale(1)}to{opacity:0;transform:scale(1.35)}}
+@media (prefers-reduced-motion:reduce){.is-lifted .node-lift,.is-dropped .node-lift,.node-ripple{animation:none}}
 .node-text-hit,.write-spot{cursor:text}
 .node-rules{opacity:0}
 .node-card:hover .node-rules{opacity:.45}
