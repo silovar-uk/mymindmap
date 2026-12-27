@@ -1362,6 +1362,43 @@ snapNode(sibling);
 markFreshNode(sibling.id);
 return sibling;
 }
+// 箱の手前に親を差し込む。元の箱は、その先の枝ごと1つ奥へずらす
+const parentGap=()=>GRID*3;
+function clearParentGap(parentId,childId){
+const p=nb(parentId), c=nb(childId);
+if(!p || !c) return;
+updateNodeMetrics(p); updateNodeMetrics(c);
+let dx=0, dy=0;
+if(meta.layoutMode==='vertical') dy=Math.max(0,p.y+p.h/2+parentGap()-(c.y-c.h/2));
+else if(c.x<p.x) dx=-Math.max(0,c.x+c.w/2+parentGap()-(p.x-p.w/2));
+else dx=Math.max(0,p.x+p.w/2+parentGap()-(c.x-c.w/2));
+moveNodeSubtree(childId,dx,dy);
+[childId,...getDescendantIds(childId)].forEach(id=>snapNode(nb(id)));
+}
+function addParentFromCanvasSelection(childId){
+const child=nb(childId);
+if(!child || !ensureMapTitle()) return null;
+snapshot();
+const parentId=getParentId(childId), left=growsLeft(child);
+const draft=createNewNodeDraft({color:child.color});
+const node=normalizeNode({...draft,id:'n'+(nid++),createdAt:Date.now(),order:child.order,tone:child.tone});
+updateNodeMetrics(node);
+node.x=left ? child.x+child.w/2-node.w/2 : child.x-child.w/2+node.w/2;
+node.y=child.y;
+nodes.push(node);
+const link=edges.find(e=>e.from===parentId && e.to===childId);
+if(link) link.to=node.id;
+edges.push(normalizeEdge({id:'e'+(nid++),from:node.id,to:childId,label:''}));
+child.order=1;
+if(meta.layoutMode!=='vertical') child.x+=left?-1:1;
+snapNode(node);
+clearParentGap(node.id,childId);
+markFreshNode(node.id);
+renderNow();
+openInlineEditor(node.id);
+if(inlineEdit) inlineEdit.parentOf=childId;
+return node;
+}
 function createStandaloneNode(options={}){
 const draft=createNewNodeDraft({...options,color:options.color||getColorForNewNode({parentId:null,sourceId:null,newDepth:0,fallbackColor:options.color||PRESETS[nodes.length%PRESETS.length]})});
 const pos=findBestInsertPosition({anchor:options.anchor||getViewportCenterWorld(),templateNode:draft});
@@ -2923,11 +2960,11 @@ function revealInlineEditor(){ revealNode(inlineEdit.id); }
 function revealNode(id){
 const n=nb(id);
 const b=getScreenNodeBounds(n);
-const m=24;
+const m=24, seen=window.writingArea?.()||{top:0,bottom:cw.clientHeight};
 if(b.x+b.w>cw.clientWidth-m) vx-=Math.min(b.x+b.w-cw.clientWidth+m,Math.max(0,b.x-m));
 if(b.x<m) vx+=m-b.x;
-if(b.y+b.h>cw.clientHeight-m) vy-=b.y+b.h-cw.clientHeight+m;
-if(b.y<m) vy+=m-b.y;
+if(b.y+b.h>seen.bottom-m) vy-=b.y+b.h-seen.bottom+m;
+if(b.y<seen.top+m) vy+=seen.top+m-b.y;
 applyT();
 }
 function closeInlineEditor(){
@@ -2950,6 +2987,8 @@ focusCanvasForShortcuts();
 }
 // 何も書かずにやめた新しいノードは残さない
 function discardFreshNode(id){
+// 間に入れた親をやめたときは、つながりごと元に戻す
+if(edges.some(e=>e.from===id) && undoStack.length){ restoreState(JSON.parse(undoStack.pop())); updateUndoUI(); focusCanvasForShortcuts(); return; }
 const parentId=getParentId(id);
 nodes=nodes.filter(n=>n.id!==id);
 edges=edges.filter(e=>e.from!==id && e.to!==id);
@@ -2970,6 +3009,7 @@ Object.assign(n,{x:e.x,y:e.y,w:e.w,h:e.h});
 if(value && value!==e.label){
 if(!e.fresh) snapshot();
 keepNodeEdge(n,()=>{ n.label=value; updateNodeMetrics(n); });
+if(e.parentOf) clearParentGap(n.id,e.parentOf);
 if(getPrimaryTitleNode()?.id===n.id) syncTitleWithFirstNodeLabel(n.label,{lock:true});
 }
 armCanvasShortcutNode(n.id);
@@ -9536,6 +9576,64 @@ else focusCanvasForShortcuts();
 }
 window.toggleMapLog=toggle;
 window.drawMapLog=draw;
+})();
+</script>
+<style id="write-bar-style">
+#write-bar{position:fixed;z-index:90;left:0;right:0;top:0;box-sizing:border-box;height:52px;padding:4px 8px;display:flex;gap:4px;background:var(--c-card);border-top:1px solid var(--c-line);border-bottom:1px solid var(--c-line);touch-action:none;-webkit-user-select:none;user-select:none}
+#write-bar[hidden]{display:none}
+#write-bar button{flex:1 1 0;min-width:0;height:43px;padding:0 4px;border:0;border-radius:4px;background:none;color:var(--c-ink);font:500 15px/1 var(--font-ui-ja);white-space:nowrap;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+#write-bar button:active{background:var(--c-hover)}
+#write-bar button[aria-disabled=true]{opacity:.38}
+#write-bar button:last-child{color:var(--c-sub)}
+body.writing-by-touch #cw #quickbar{visibility:hidden !important}
+</style>
+<script id="write-bar-ui">
+(function(){
+'use strict';
+const touch=matchMedia('(pointer:coarse)'), view=window.visualViewport, HEIGHT=52;
+if(!view) return;
+const bar=document.createElement('div');
+bar.id='write-bar'; bar.hidden=true;
+bar.setAttribute('role','toolbar'); bar.setAttribute('aria-label','書いている箱の操作');
+const add={child:addChildFromCanvasSelection,sibling:addSiblingFromCanvasSelection,parent:addParentFromCanvasSelection};
+[['child','＋ 子'],['sibling','＋ 同じ階層'],['parent','＋ 親'],['close','閉じる']].forEach(([act,label])=>{
+const b=document.createElement('button');
+b.type='button'; b.textContent=label; b.dataset.act=act; b.tabIndex=-1;
+bar.append(b);
+});
+// 押しても入力欄から抜けず、キーボードを出したままにする
+['pointerdown','mousedown'].forEach(t=>bar.addEventListener(t,e=>{ e.preventDefault(); e.stopPropagation(); }));
+bar.addEventListener('click',e=>{
+const act=e.target.closest('button')?.dataset.act, id=inlineEdit?.id;
+if(!act || !id) return;
+if(act==='close'){ commitInlineEditor(); return; }
+if(!tidyLabel(inlineEl.value)) return;
+commitInlineEditor();
+if(nb(id)) add[act](id);
+});
+document.body.append(bar);
+const writing=()=>!!inlineEdit && touch.matches;
+function sync(){
+const on=writing();
+bar.hidden=!on;
+document.body.classList.toggle('writing-by-touch',on);
+if(!on) return;
+bar.style.transform=`translateY(${Math.round(view.offsetTop+view.height-HEIGHT)}px)`;
+const empty=!tidyLabel(inlineEl.value);
+[...bar.children].forEach(b=>{ if(b.dataset.act!=='close') b.setAttribute('aria-disabled',String(empty)); });
+}
+// キーボードとボタンに隠れない範囲（紙の上の座標）
+window.writingArea=()=>{
+if(!writing()) return null;
+const top=cw.getBoundingClientRect().top;
+return {top:Math.max(0,view.offsetTop-top),bottom:Math.min(cw.clientHeight,view.offsetTop+view.height-HEIGHT-top)};
+};
+const open=openInlineEditor, close=closeInlineEditor;
+openInlineEditor=function(){ const r=open.apply(this,arguments); sync(); return r; };
+closeInlineEditor=function(){ const r=close.apply(this,arguments); sync(); return r; };
+inlineEl.addEventListener('input',sync);
+view.addEventListener('scroll',sync);
+view.addEventListener('resize',()=>{ sync(); if(writing()) revealInlineEditor(); });
 })();
 </script>
 <style id="device-link-style">
