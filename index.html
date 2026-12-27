@@ -2576,7 +2576,7 @@ if(selected) g.classList.add('is-selected');
 g.style.cursor='grab';
 svgEl('rect',{class:'node-shadow',x:left,y:top+1.5,width:n.w,height:n.h,rx:4,fill:p.shadow,'fill-opacity':p.shadowOpacity,'pointer-events':'none'},g);
 svgEl('rect',{class:'node-base',x:left,y:top,width:n.w,height:n.h,rx:4,fill:selected||linking?p.selected:p.fill,stroke:p.edge,'stroke-opacity':selected||linking?1:p.lineOpacity,'stroke-width':selected||linking?(isPaper()?1.5:2.5):layout.depth===0?1.75:1},g);
-if(n.tone && (selected||linking)) svgEl('rect',{class:'node-ring',x:left-3.5,y:top-3.5,width:n.w+7,height:n.h+7,rx:7,fill:'none',stroke:p.edge,'stroke-width':1.5,'pointer-events':'none'},g);
+if(selected||linking) svgEl('rect',{class:'node-ring',x:left-5,y:top-5,width:n.w+10,height:n.h+10,rx:8,fill:'none','vector-effect':'non-scaling-stroke','pointer-events':'none'},g);
 const content=svgEl('g',{'clip-path':'none','pointer-events':'none','font-family':CARD_FONT},g);
 const x=left+NODE_INNER_PAD_X;
 const y=top+NODE_INNER_PAD_X;
@@ -9070,6 +9070,7 @@ body.is-copying,body.is-copying *{cursor:copy !important}
 @media (prefers-reduced-motion:reduce){.is-lifted .node-lift,.is-dropped .node-lift,.node-ripple{animation:none}}
 .node-text-hit,.write-spot{cursor:text}
 .node-rules{opacity:0}
+.node-ring{stroke:var(--c-focus);stroke-width:3.5px}
 .node-card:hover .node-rules{opacity:.45}
 .write-spot-caret{animation:spot-caret 1.1s steps(1) infinite}
 @keyframes spot-caret{50%{opacity:0}}
