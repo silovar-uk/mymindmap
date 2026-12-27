@@ -1341,7 +1341,7 @@ directionBiasWeight:220
 const newId='n'+(nid++);
 const sibling=normalizeNode({
 id:newId,label:draft.label,subtext:draft.subtext,relatedUrl:draft.relatedUrl,status:draft.status,collapsed:false,
-fitMode:draft.fitMode,favorite:draft.favorite,createdAt:Date.now(),x:pos.x,y:pos.y,order:getNextOutlineOrder(parentId),color:draft.color,tone:parentId ? toneAbove(parentId) : source.tone
+fitMode:draft.fitMode,favorite:draft.favorite,createdAt:Date.now(),x:pos.x,y:pos.y,order:getNextOutlineOrder(parentId),color:draft.color,tone:source.tone
 });
 nodes.push(sibling);
 if(parentId){
