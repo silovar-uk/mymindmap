@@ -2853,6 +2853,7 @@ visibleEdges.forEach(e=>drawEdge(e,geometry,parentMap,focusGroups));
 NL.innerHTML='';
 visibleNodes.forEach(n=>drawNode(n,geometry.get(n.id),layouts.get(n.id),focusGroups));
 if(exportRendering) return;
+if(writeSpot && (selectedNodeIds.size || selectedEdgeId)) hideWriteSpot();
 const hinted=subHintId() && NL.querySelector('.node-sub-hint')?.closest('.node-card');
 if(hinted) NL.appendChild(hinted);
 placeInlineEditor();
@@ -2979,7 +2980,7 @@ const n=targetId && nb(targetId);
 if(n) c.halo={id:targetId,el:svgEl('rect',{x:-n.w/2-6,y:-n.h/2-6,width:n.w+12,height:n.h+12,rx:8,fill:'none',stroke:resolvePaint(n).line,'stroke-width':2,'stroke-dasharray':'6 5','pointer-events':'none'},c.nodeEls.get(targetId))};
 }
 }
-// ---- 書ける場所の印：空白を1回押すと出て、そこをもう一度押すと書ける ----
+// ---- 書ける場所の印：空白を1回押すと出る。PCはそのまま打てば書け、指ではもう一度押すと書ける ----
 let blankPress=null;
 let writeSpot=null;
 let writeSpotTimer=null;
@@ -2994,7 +2995,8 @@ const layer=document.getElementById('SL');
 const color=isPaper()?'#665f54':'#b4bdc9';
 svgEl('rect',{class:'write-spot',x,y,width:writeSpot.w,height:writeSpot.h,rx:4,fill:isPaper()?'#fffdf8':'#141a23','fill-opacity':.75,stroke:color,'stroke-opacity':.6,'stroke-dasharray':'4 4'},layer);
 svgEl('path',{class:'write-spot-caret',d:`M${x+NODE_INNER_PAD_X+1} ${y+14}V${y+34}`,stroke:color,'stroke-width':1.5,'pointer-events':'none'},layer);
-writeSpotTimer=setTimeout(hideWriteSpot,5000);
+// 打つのを待っている間は、考えている途中で消さない
+if(!readyToType()) writeSpotTimer=setTimeout(hideWriteSpot,5000);
 }
 function hideWriteSpot(){
 clearTimeout(writeSpotTimer);
@@ -3009,17 +3011,30 @@ function isOnWriteSpot(p){
 const s=writeSpot;
 return !!s && p.x>=s.x && p.x<=s.x+s.w && p.y>=s.y && p.y<=s.y+s.h;
 }
-function writeAtSpot(){
+// 空白を押したあと、打った文字をその場所に入れられる状態か
+const spotWaits=()=>!!writeSpot && typesByKeyboard() && !inlineEdit && mode==='select' && !selectedNodeIds.size && !selectedEdgeId;
+let typingAtSpot=false;
+function writeAtSpot(typed=false){
 const spot=writeSpot;
 hideWriteSpot();
 snapshot();
+// 打ち始めの1文字目（変換中の文字）を、箱を作る間に消さない
+typingAtSpot=typed;
 const n=createStandaloneNode({label:'',status:'none',fitMode:'shrink'});
 updateNodeMetrics(n);
 n.x=spot.x+n.w/2;
 n.y=spot.y+n.h/2;
-openInlineEditor(n.id);
+openInlineEditor(n.id,{typed});
+typingAtSpot=false;
 }
-window.addEventListener('keydown',()=>{ if(writeSpot) hideWriteSpot(); },true);
+window.addEventListener('keydown',e=>{
+if(!writeSpot) return;
+// 文字・日本語変換・貼り付けは印のまま受け、それ以外の操作では印を消す
+const command=(e.ctrlKey||e.metaKey) && !e.altKey && e.key.length===1 && e.key.toLowerCase()!=='v';
+if(spotWaits() && document.activeElement===inlineEl && (e.isComposing || e.keyCode===229 || (!command && !/^(Escape|Enter|Tab|Backspace|Delete|Insert|Home|End|Page(Up|Down)|Arrow\w+|F\d+)$/.test(e.key)))) return;
+hideWriteSpot();
+if(document.activeElement===inlineEl && !inlineEdit) cw.focus({preventScroll:true});
+},true);
 // ---- その場で書く ----
 const inlineEl=document.createElement('textarea');
 inlineEl.id='inline-editor';
@@ -3053,6 +3068,7 @@ return id && !nb(id).subtext ? id : null;
 // 待っている入力欄に、続きを書く補足を先に入れておく（変換の途中で中身を変えないため）
 let armedText='';
 function armInlineEditor(){
+if(typingAtSpot) return;
 const id=typingTargetId();
 if(!id) return;
 const sub=waitingSubId()===id, text=sub ? nb(id).subtext||'' : '';
@@ -3072,9 +3088,10 @@ draw();
 function readyToType(){
 if(!inlineReady || !typesByKeyboard()) return false;
 if(window.armTableCell?.()) return true;
-if(!typingTargetId()) return false;
+if(!typingTargetId() && !spotWaits()) return false;
 if(document.activeElement===inlineEl){ armInlineEditor(); return true; }
 armedText='';
+if(spotWaits()) inlineEl.value='';
 inlineEl.style.display='block';
 inlineEl.style.opacity='0';
 inlineEl.style.pointerEvents='none';
@@ -3090,6 +3107,7 @@ if(!el || el===document.body || el===cw || (el.tagName==='BUTTON' && el.closest(
 }),true);
 function startTyping(){
 const id=typingTargetId();
+if(!id && spotWaits()){ writeAtSpot(true); return true; }
 if(!id){ inlineEl.value=''; armedText=''; return false; }
 openInlineEditor(id,{typed:true,sub:waitingSubId()===id});
 return true;
@@ -3207,6 +3225,11 @@ inlineEl.style.height=inlineEdit.rows*row+'px';
 draw();
 }
 function placeInlineEditor(){
+if(writeSpot && spotWaits()){
+const p=toW(writeSpot.x+NODE_INNER_PAD_X,writeSpot.y+NODE_INNER_PAD_X);
+inlineEl.style.transform=`translate(${p.x}px,${p.y}px) scale(${vs})`;
+return;
+}
 const n=nb(inlineEdit?.id || (document.activeElement===inlineEl || inlineEl.style.display==='block' ? typingTargetId() : null));
 if(!n) return;
 if(!inlineEdit && document.activeElement===inlineEl) armInlineEditor();
@@ -3301,7 +3324,10 @@ e.preventDefault();
 e.stopPropagation();
 pasteOutline(raw,inlineEdit.id);
 });
-inlineEl.addEventListener('blur',()=>{ if(inlineEdit) commitInlineEditor(); });
+inlineEl.addEventListener('blur',()=>{
+if(inlineEdit) commitInlineEditor();
+else if(writeSpot && document.hasFocus()) hideWriteSpot();
+});
 inlineEl.addEventListener('keydown',e=>{
 const id=inlineEdit?.id;
 if(!id) return;
