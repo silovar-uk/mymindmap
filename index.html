@@ -2602,8 +2602,8 @@ tx.textContent=label;
 EL.appendChild(g);
 }
 // ---- 表：行と列に見出しがあり、マスに文章を書く。箱の1種として nodes に入れる ----
-// table={cols:[{id,w}],rows:[{id}],cells:{'行:列':{t,tone}}}。先頭の行と列は見出し
-const TABLE_MAX={rows:30,cols:12}, TABLE_PAD=8, TABLE_HEAD_W=GRID*4, TABLE_COL_W=GRID*6, TABLE_MIN_W=GRID*3, TABLE_MAX_W=GRID*16;
+// table={cols:[{id,w}],rows:[{id,h?}],cells:{'行:列':{t,tone}}}。先頭の行と列は見出し。h は広げた行だけが持つ
+const TABLE_MAX={rows:30,cols:12}, TABLE_PAD=8, TABLE_HEAD_W=GRID*4, TABLE_COL_W=GRID*6, TABLE_MIN_W=GRID*3, TABLE_MAX_W=GRID*30, TABLE_MAX_H=GRID*40;
 let cellAt=null;
 let cellEdit=null;
 function normalizeTable(raw){
@@ -2614,7 +2614,7 @@ return list.slice(0,max+1).map((x,i)=>{
 let id=/^[\w-]{1,16}$/.test(x?.id||'') ? x.id : prefix+i;
 while(used.has(id)) id+='_';
 used.add(id);
-return {id,...(prefix==='c' ? {w:Math.min(TABLE_MAX_W,Math.max(TABLE_MIN_W,Math.round((Number(x?.w)||(i?TABLE_COL_W:TABLE_HEAD_W))/GRID)*GRID))} : {})};
+return {id,...(prefix==='c' ? {w:Math.min(TABLE_MAX_W,Math.max(TABLE_MIN_W,Math.round((Number(x?.w)||(i?TABLE_COL_W:TABLE_HEAD_W))/GRID)*GRID))} : Number(x?.h)>GRID*2 ? {h:Math.min(TABLE_MAX_H,Math.round(Number(x.h)/GRID)*GRID)} : {})};
 });
 };
 const cols=line(raw.cols,TABLE_MAX.cols,'c'), rows=line(raw.rows,TABLE_MAX.rows,'r'), cells={};
@@ -2663,7 +2663,7 @@ const linesOf=list=>list.filter(x=>!x.join).length;
 function getTableLayout(n){
 const t=n.table, w=t.cols.reduce((sum,c)=>sum+c.w,0);
 const title=oneLine(n.label) ? wrapCard(n.label,`700 14px ${CARD_FONT}`,w).lines : [];
-const cells=[];
+const cells=[], rows=[];
 let y=title.length*GRID;
 t.rows.forEach((r,ri)=>{
 let x=0;
@@ -2674,12 +2674,14 @@ const box={key:r.id+':'+c.id,x,y,w:c.w,head,cell,lines};
 x+=c.w;
 return box;
 });
-const h=(Math.max(1,...row.map(b=>linesOf(b.lines)))+1)*GRID;
+// 広げた高さより文字が多ければ、文字に合わせて伸ばす
+const min=(Math.max(1,...row.map(b=>linesOf(b.lines)))+1)*GRID, h=Math.max(min,r.h||0);
+rows.push({y,h,min});
 row.forEach(b=>{ b.h=h; });
 cells.push(...row);
 y+=h;
 });
-return {title,cells,w,h:y};
+return {title,cells,rows,w,h:y};
 }
 // 大きさが変わっても、マスの左上の位置は動かさない。名前の行は上へ伸ばす
 function editTable(n,change){
@@ -2701,6 +2703,12 @@ return cellAt.key==='title' || n.table.cells[cellAt.key] ? {n,key:cellAt.key,to:
 function cellRange(a){
 const p=cellPlace(a.n.table,a.key), q=a.to ? cellPlace(a.n.table,a.to) : p;
 return {r0:Math.min(p.r,q.r),r1:Math.max(p.r,q.r),c0:Math.min(p.c,q.c),c1:Math.max(p.c,q.c)};
+}
+// 選んでいるマス（範囲）の、画面での位置
+function cellScreenRect(a){
+const l=getTableLayout(a.n), t=a.n.table, b=a.key==='title' ? null : cellRange(a), keep=b && l.cells.filter((_,i)=>{ const r=Math.floor(i/t.cols.length), c=i%t.cols.length; return r>=b.r0 && r<=b.r1 && c>=b.c0 && c<=b.c1; });
+const list=keep || [titleBox(l)], x=Math.min(...list.map(k=>k.x)), y=Math.min(...list.map(k=>k.y)), p=toW(a.n.x-a.n.w/2+x,a.n.y-a.n.h/2+y);
+return {x:p.x,y:p.y,w:(Math.max(...list.map(k=>k.x+k.w))-x)*vs,h:(Math.max(...list.map(k=>k.y+k.h))-y)*vs};
 }
 function cellKeysInScope(a){
 if(a.key==='title') return [];
@@ -2746,7 +2754,23 @@ const boxes=a.key==='title' ? [cap] : layout.cells.filter(b=>keys.includes(b.key
 const x=Math.min(...boxes.map(b=>b.x)), y=Math.min(...boxes.map(b=>b.y));
 svgEl('rect',{class:'cell-ring',x:left+x,y:top+y,width:Math.max(...boxes.map(b=>b.x+b.w))-x,height:Math.max(...boxes.map(b=>b.y+b.h))-y,fill:focus,'fill-opacity':.08,stroke:focus,'stroke-width':3,'vector-effect':'non-scaling-stroke','pointer-events':'none'},g);
 }
+if(selected && soleTable() && inlineReady && typesByKeyboard()) drawGrips(n,layout,g,left,top,paper?'#1c6480':'#46ceff');
 NL.appendChild(g);
+}
+// PC：列と行の境目と右下の角のつまみ。太さは拡大率によらず同じにする
+function drawGrips(n,layout,g,left,top,color){
+const grip=(key,line,knob,wide)=>{
+const el=svgEl('g',{class:'table-grip','data-grip':key,fill:'none','stroke-linecap':'round'},g);
+const path=(cls,d,stroke,width)=>svgEl('path',{class:cls,d,stroke,'stroke-width':width,'vector-effect':'non-scaling-stroke','pointer-events':cls==='grip-hit'?'stroke':'none'},el);
+path('grip-hit',line,'rgba(0,0,0,0)',wide);
+if(key!=='all') path('grip-line',line,color,3);
+path('grip-knob',knob,color,key==='all'?12:5);
+};
+const y0=top+layout.title.length*GRID, first=layout.rows[0], head=n.table.cols[0].w;
+layout.rows.forEach((r,i)=>{ const y=top+r.y+r.h, x=left+head/2; grip('row:'+i,`M${left} ${y}H${left+n.w}`,`M${x-6} ${y}h12`,9); });
+let x=left;
+n.table.cols.forEach((c,i)=>{ x+=c.w; const y=y0+first.h/2; grip('col:'+i,`M${x} ${y0}V${top+n.h}`,`M${x} ${y-6}v12`,9); });
+grip('all',`M${left+n.w} ${top+n.h}h.01`,`M${left+n.w} ${top+n.h}h.01`,22);
 }
 // 書き出し用。マスの中の改行は「 / 」でつなぐ
 function tableLines(n){
@@ -9704,7 +9728,7 @@ const mod=/Mac/.test(navigator.platform) ? '⌘' : 'Ctrl';
 const groups=[
 ['書く',[['空白をクリックして入力','その場所に箱を作る'],['箱をクリックして入力','補足を書く'],['Enter','書き終える'],['Shift+Enter','箱の中で改行'],['Esc','やめる']]],
 ['箱を選んでいるとき',[['Tab','子を追加'],['Enter','同じ階層に追加'],['矢印','となりの箱へ'],['Delete','消す'],['F2','箱の文字を書き直す'],['M+B','色を変える（Shiftで逆順）'],['M+O','灰色にする・戻す'],['M+Shift+C / V','色をコピー・貼り付け'],['M+E','テキストでコピー'],['M+C / V','枝をコピー・貼り付け']]],
-['表',[['Tab・矢印','となりのマスへ'],['Shift+矢印','範囲を選ぶ'],['Enter','マスを書く'],['M+Enter','書き終える']]],
+['表',[['Tab・矢印','となりのマスへ'],['Shift+矢印','範囲を選ぶ'],['Enter','マスを書く'],['M+Enter','書き終える'],['境目をドラッグ','幅・高さを変える'],['境目をダブルクリック','文字に合わせる'],['右下の角をドラッグ','表全体の大きさを変える']]],
 ['全体',[['M+Z','戻す'],['M+Y','やり直す'],['Shift+ドラッグ','囲んで選ぶ'],['M+クリック','選択に追加・解除'],['M+ドラッグ','箱をコピー'],['M+スクロール','拡大・縮小']]]
 ];
 const d=document.createElement('dialog');
@@ -9876,7 +9900,7 @@ let byPointer=true;
 window.addEventListener('pointerdown',()=>{ byPointer=true; },true);
 window.addEventListener('keydown',e=>{ if(!/^(Shift|Control|Meta|Alt)$/.test(e.key)){ byPointer=false; bar.style.display='none'; } },true);
 updateQuickbar=function(){
-const config=(!byPointer || window.picking || inlineEdit || cellEdit || ep.style.display==='block' || eep.style.display==='block' || mode==='edge' || drag?.moved || lift) ? [] : getQuickbarConfig();
+const config=(!byPointer || window.picking || window.sizingTable || inlineEdit || cellEdit || ep.style.display==='block' || eep.style.display==='block' || mode==='edge' || drag?.moved || lift) ? [] : getQuickbarConfig();
 barButtons.forEach(b=>{ b.style.display='none'; });
 if(!config.length || !soleTable()) window.closeTablePanel?.();
 if(!config.length){ bar.style.display='none'; bar.setAttribute('aria-hidden','true'); barKey=''; setBarMore(false); setTonesOpen(false); return; }
@@ -9914,9 +9938,18 @@ x=Math.min(...boxes.map(b=>b.x)); top=Math.min(...boxes.map(b=>b.y)); bottom=Mat
 const h=bar.offsetHeight;
 let y=top-h-8;
 if(y<6) y=bottom+8;
+// 表では、選んだマスのそばに出し、画面の外へは出さない
+const cell=!selectedEdgeId && soleTable() && (activeCell() ? cellScreenRect(activeCell()) : {x,y:top,h:bottom-top});
+if(cell){
+const low=cw.clientHeight-h-6;
+x=cell.x; y=cell.y-h-8;
+if(y<6 && cell.y+cell.h+8<=low) y=cell.y+cell.h+8;
+y=Math.max(6,Math.min(low,y));
+}
 bar.style.left=Math.max(6,Math.min(cw.clientWidth-bar.offsetWidth-6,x))+'px';
 bar.style.top=y+'px';
-bar.style.visibility=(bottom<0 || y>cw.clientHeight-10) ? 'hidden' : 'visible';
+bar.style.visibility=(bottom<0 || (cell ? top>cw.clientHeight : y>cw.clientHeight-10)) ? 'hidden' : 'visible';
+window.placeTablePanel?.();
 };
 updateCreatedAtUi=function(){ const t=$('show-created-at-toggle'); if(t) t.checked=!!meta?.showAddedAt; const l=$('show-created-at-label'); if(l) l.textContent='追加時間を表示'; };
 updateCreatedAtUi();
@@ -10309,6 +10342,17 @@ if(document.readyState==='loading') document.addEventListener('DOMContentLoaded'
 <style id="table-ui-style">
 .table-card [data-cell]{cursor:cell}
 #table-start{position:absolute;z-index:70;left:12px;bottom:calc(16px + env(safe-area-inset-bottom,0px));height:48px;padding:0 18px 0 12px;display:flex;align-items:center;gap:6px;border:1px solid var(--c-line);border-radius:24px;background:var(--c-card);box-shadow:0 2px 8px rgba(60,45,15,.15);color:var(--c-ink);font:500 14px/1 var(--font-ui-ja);white-space:nowrap;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.table-grip[data-grip^=col]{cursor:col-resize}
+.table-grip[data-grip^=row]{cursor:row-resize}
+.table-grip[data-grip=all]{cursor:nwse-resize}
+.table-grip .grip-line{opacity:0}
+.table-grip:hover .grip-line{opacity:1}
+.table-grip .grip-knob{opacity:.75}
+.table-grip[data-grip=all] .grip-knob{stroke-linecap:square}
+.table-grip:hover .grip-knob{opacity:1}
+[data-sizing=col] *{cursor:col-resize !important}
+[data-sizing=row] *{cursor:row-resize !important}
+[data-sizing=all] *{cursor:nwse-resize !important}
 #fit-view{position:absolute;z-index:40;left:12px;bottom:12px;width:40px;height:40px;padding:0;display:grid;place-items:center;border:1px solid var(--c-line);border-radius:6px;background:var(--c-card);box-shadow:0 2px 8px rgba(60,45,15,.12);color:var(--c-ink);cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 #fit-view:hover{background:var(--c-hover)}
 #fit-view svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
@@ -10814,6 +10858,73 @@ if(!picking.moved && picking.from) cellAt={...cellAt,key:picking.from,to:picking
 picking=null;
 draw(); syncPanel(); focusCanvasForShortcuts();
 });
+// ---- PC：境目をつまんで列の幅と行の高さを変える。右下の角は表全体、境目のダブルクリックは文字に合わせる ----
+let sizing=null, lastGrip={key:'',time:0};
+const snapTo=v=>Math.round(v/GRID)*GRID, within=(v,a,b)=>Math.max(a,Math.min(b,v));
+// つまんだ列（行）が選んだ範囲に入っていれば、範囲の列（行）をまとめて変える
+function gripIndexes(axis,i){
+const a=activeCell(), b=a && a.key!=='title' && a.to ? cellRange(a) : null, [from,to]=b ? axis==='col' ? [b.c0,b.c1] : [b.r0,b.r1] : [i,i];
+return i<from || i>to ? [i] : Array.from({length:to-from+1},(_,k)=>from+k);
+}
+// 文字で足りる高さの行は、高さを持たせず文字に合わせておく
+function trimRows(n){
+const l=getTableLayout(n);
+n.table.rows.forEach((r,i)=>{ if(r.h<=l.rows[i].min) delete r.h; });
+}
+function fitText(n,axis,list){
+snapshot();
+editTable(n,t=>list.forEach(i=>{
+if(axis==='row'){ delete t.rows[i].h; return; }
+const wide=Math.max(0,...t.rows.flatMap((r,ri)=>{
+measureCtx.font=`${!ri || !i?700:500} 14px ${CARD_FONT}`;
+return t.cells[r.id+':'+t.cols[i].id].t.split('\n').map(s=>measureCtx.measureText(s).width);
+}));
+t.cols[i].w=wide ? within(Math.ceil((wide+TABLE_PAD*2+2)/GRID)*GRID,TABLE_MIN_W,GRID*16) : i ? TABLE_COL_W : TABLE_HEAD_W;
+}));
+renderNow(); focusCanvasForShortcuts();
+}
+NL.addEventListener('mousedown',e=>{
+const key=e.target.closest('[data-grip]')?.dataset.grip, n=key && !e.button && soleTable();
+if(!n) return;
+e.preventDefault(); e.stopImmediatePropagation();
+cm.style.display='none';
+if(cellEdit) closeCell();
+const [axis,i]=key.split(':'), list=axis==='all' ? [] : gripIndexes(axis,Number(i)), again=lastGrip.key===n.id+key && Date.now()-lastGrip.time<450;
+lastGrip={key:again ? '' : n.id+key,time:Date.now()};
+if(again && axis!=='all'){ fitText(n,axis,list); return; }
+const l=getTableLayout(n);
+sizing={id:n.id,axis,list,at:Number(i),x:e.clientX,y:e.clientY,w:l.w,h:l.h-l.title.length*GRID,cols:n.table.cols.map(c=>c.w),rows:l.rows.map(r=>r.h),own:n.table.rows.map(r=>r.h),last:'',changed:false};
+document.documentElement.dataset.sizing=axis;
+},true);
+window.addEventListener('mousemove',e=>{
+const z=sizing, n=z && nb(z.id);
+if(!z) return;
+if(!n?.table || !(e.buttons&1)){ endSizing(); return; }
+const dx=(e.clientX-z.x)/vs, dy=(e.clientY-z.y)/vs;
+const cols=[...z.cols], rows=[...z.own];
+if(z.axis==='col') z.list.forEach(i=>{ cols[i]=within(snapTo(z.cols[z.at]+dx),TABLE_MIN_W,TABLE_MAX_W); });
+else if(z.axis==='row') z.list.forEach(i=>{ rows[i]=within(snapTo(z.rows[z.at]+dy),GRID*2,TABLE_MAX_H); });
+else{
+if(Math.abs(dx)*2>=GRID) z.cols.forEach((w,i)=>{ cols[i]=within(snapTo(w*(z.w+dx)/z.w),TABLE_MIN_W,TABLE_MAX_W); });
+if(Math.abs(dy)*2>=GRID) z.rows.forEach((h,i)=>{ rows[i]=within(snapTo(h*(z.h+dy)/z.h),GRID*2,TABLE_MAX_H); });
+}
+// 押しただけのわずかな動きでは、まとめて選んだ列や行をそろえない
+if(!z.changed && z.axis!=='all' && Math.abs(z.axis==='col'?dx:dy)*2<GRID) return;
+const now=JSON.stringify([cols,rows]);
+if(now===z.last) return;
+z.last=now;
+if(!z.changed){ if(now===JSON.stringify([z.cols,z.own])) return; snapshot(); z.changed=true; lastGrip.key=''; window.sizingTable=true; }
+editTable(n,t=>{ t.cols.forEach((c,i)=>{ c.w=cols[i]; }); t.rows.forEach((r,i)=>{ if(rows[i]) r.h=rows[i]; else delete r.h; }); });
+draw();
+});
+function endSizing(){
+const z=sizing, n=z && nb(z.id);
+sizing=null; window.sizingTable=false;
+delete document.documentElement.dataset.sizing;
+if(z?.changed && n?.table) trimRows(n);
+if(z){ renderNow(); focusCanvasForShortcuts(); }
+}
+window.addEventListener('mouseup',()=>{ if(sizing) endSizing(); });
 const clipCell=e=>{
 if(cellEdit || document.querySelector('dialog[open]') || document.getElementById('map-shelf')?.classList.contains('open') || canvasShortcutBlocked() || /^(INPUT|TEXTAREA|SELECT)$/.test(focusedField()?.tagName||'')) return null;
 const a=activeCell();
@@ -10870,8 +10981,11 @@ function placePanel(){
 if(panel.hidden) return;
 const bar=document.getElementById('quickbar');
 if(phone.matches){ panel.style.cssText=`left:8px;right:8px;width:auto;bottom:${cw.clientHeight-bar.offsetTop+6}px`; return; }
-const n=soleTable(), b=n && getScreenNodeBounds(n), h=panel.offsetHeight, y=bar.offsetTop, low=b ? b.y+b.h+12 : cw.clientHeight;
-panel.style.cssText=`left:${Math.max(8,Math.min(cw.clientWidth-panel.offsetWidth-8,bar.offsetLeft))}px;top:${y>h+14 ? y-h-6 : low+h<cw.clientHeight-8 ? low : y+bar.offsetHeight+6}px`;
+const at=activeCell(), h=panel.offsetHeight, y=bar.offsetTop, under=y+bar.offsetHeight+6, c=at ? cellScreenRect(at) : {y,h:bar.offsetHeight};
+// バーの外側、だめならマスの反対側。どちらも入らなければ画面の中に収める
+const above=y<c.y, fits=v=>v>=8 && v+h<=cw.clientHeight-8;
+const top=(above ? [y-h-6,c.y+c.h+8,under] : [under,c.y-h-8,y-h-6]).find(fits) ?? Math.max(8,Math.min(cw.clientHeight-h-8,under));
+panel.style.cssText=`left:${Math.max(8,Math.min(cw.clientWidth-panel.offsetWidth-8,bar.offsetLeft))}px;top:${top}px`;
 }
 function closePanel(){
 if(panel.hidden) return;
@@ -10880,6 +10994,7 @@ if(cellAt?.scope!=='cell' && cellAt){ cellAt.scope='cell'; draw(); }
 ['qb-cell-tone','qb-cell-grid'].forEach(id=>document.getElementById(id)?.setAttribute('aria-expanded','false'));
 }
 window.closeTablePanel=closePanel;
+window.placeTablePanel=placePanel;
 window.toggleTablePanel=k=>{
 const n=soleTable();
 if(!n) return;
