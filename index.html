@@ -2694,12 +2694,17 @@ const soleTable=()=>{ const n=selectedNodeIds.size===1 && !selectedEdgeId ? nb([
 function activeCell(){
 const n=soleTable();
 if(!n || cellAt?.id!==n.id) return null;
-return cellAt.key==='title' || n.table.cells[cellAt.key] ? {n,key:cellAt.key,scope:cellAt.scope||'cell'} : null;
+return cellAt.key==='title' || n.table.cells[cellAt.key] ? {n,key:cellAt.key,to:n.table.cells[cellAt.to] ? cellAt.to : '',scope:cellAt.scope||'cell'} : null;
+}
+// 選んでいるマスの範囲。to は、範囲で選んだときの反対側の角
+function cellRange(a){
+const p=cellPlace(a.n.table,a.key), q=a.to ? cellPlace(a.n.table,a.to) : p;
+return {r0:Math.min(p.r,q.r),r1:Math.max(p.r,q.r),c0:Math.min(p.c,q.c),c1:Math.max(p.c,q.c)};
 }
 function cellKeysInScope(a){
 if(a.key==='title') return [];
-const [r,c]=a.key.split(':');
-return Object.keys(a.n.table.cells).filter(k=>a.scope==='row' ? k.split(':')[0]===r : a.scope==='col' ? k.split(':')[1]===c : k===a.key);
+const b=cellRange(a), t=a.n.table;
+return t.rows.flatMap((r,i)=>t.cols.filter((c,j)=>(a.scope==='col' || (i>=b.r0 && i<=b.r1)) && (a.scope==='row' || (j>=b.c0 && j<=b.c1))).map(c=>r.id+':'+c.id));
 }
 function drawTable(n,geom,layout,focusGroups){
 const paper=isPaper();
@@ -4406,6 +4411,7 @@ const tap=nb(id)?.table ? {id,key:e.target.closest('[data-cell]')?.dataset.cell|
 // 書いている表の別のマスを押したときは、キーボードを出したまま移る
 if(tap && cellEdit) e.preventDefault();
 if(tap && mode==='edge'){ showToast('表は線でつなげません','warn'); return; }
+if(tap && tap.key!=='title' && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.button){ e.preventDefault(); window.startCellRange(tap); return; }
 const now = Date.now();
 if (!tap && lastNodeClick.id === id && now - lastNodeClick.time < 500) {
 // 既定の動作でキャンバスへフォーカスが移ると、開いた入力欄がすぐ閉じる
@@ -10467,7 +10473,7 @@ const splitButton=box.querySelector('[data-act=split]');
 area.addEventListener('beforeinput',()=>{ before={v:area.value,from:area.selectionStart,to:area.selectionEnd}; });
 const LINE_MARK=/^\s*(?:[・•●○◦▪■]\s*|[-*]\s+|\d{1,2}(?:[.．](?!\d)|[)）])\s*|[①-⑳]\s*)/;
 // 表計算からの貼り付け。改行を含むマスは " で囲まれている
-function parseSheet(text){
+function parseSheet(text,keepBlank){
 const rows=[[]];
 let cur='', quoted=false;
 for(let i=0;i<text.length;i++){
@@ -10479,16 +10485,18 @@ else if(ch==='\n'){ rows[rows.length-1].push(cur); cur=''; rows.push([]); }
 else cur+=ch;
 }
 rows[rows.length-1].push(cur);
-while(rows.length && rows[rows.length-1].every(x=>!x.trim())) rows.pop();
+if(keepBlank){ if(rows.length>1 && rows[rows.length-1].length===1 && !rows[rows.length-1][0]) rows.pop(); }
+else while(rows.length && rows[rows.length-1].every(x=>!x.trim())) rows.pop();
 return rows.map(row=>row.map(x=>x.trim()));
 }
+const parseLines=text=>text.split('\n').map(x=>x.replace(LINE_MARK,'').trim()).filter(Boolean).map(x=>[x]);
 function offerSplit(e){
 if(offer && area.value===offer.after) return;
 offer=null;
 const b=before; before=null;
 if(b && cellEdit && cellEdit.key!=='title' && !own && !/^(history|delete|insertLineBreak|insertParagraph)/.test(e.inputType||'')){
 const after=area.value, text=after.slice(b.from,after.length-(b.v.length-b.to)), sheet=text.includes('\t');
-const rows=sheet ? parseSheet(text) : text.split('\n').map(x=>x.replace(LINE_MARK,'').trim()).filter(Boolean).map(x=>[x]);
+const rows=sheet ? parseSheet(text) : parseLines(text);
 if(rows.length>1 || (sheet && rows[0]?.length>1)){
 rows[0][0]=b.v.slice(0,b.from)+rows[0][0]+b.v.slice(b.to);
 offer={after,rows,wide:Math.max(...rows.map(x=>x.length))};
@@ -10504,9 +10512,9 @@ if(over) splitButton.append(html(`<small>${over}マスを上書き</small>`));
 }
 if(shown!==!!offer && cellEdit){ placeBox(); revealCell(nb(cellEdit.id),cellEdit.key); placeBox(); }
 }
-function split(){
-if(!offer) return;
-const {rows,wide}=offer, n=nb(cellEdit.id), key=cellEdit.key;
+const lostNote=lost=>`表の上限（${TABLE_MAX.rows}行・${TABLE_MAX.cols}列）を超えた${lost}マス分は入りませんでした`;
+// key のマスを左上にして入れる。足りない行と列は増やし、入らなかったマスの数を返す
+function fillCells(n,key,rows,wide){
 let lost=0;
 editTable(n,t=>{
 const at=cellPlace(t,key);
@@ -10522,10 +10530,16 @@ if(!r || !c){ if(text) lost++; return; }
 t.cells[r.id+':'+c.id]={...t.cells[r.id+':'+c.id],t:text};
 }));
 });
+return lost;
+}
+function split(){
+if(!offer) return;
+const {rows,wide}=offer, n=nb(cellEdit.id), key=cellEdit.key;
+const lost=fillCells(n,key,rows,wide);
 cellEdit.split=true;
 closeCell();
 revealCell(n,key);
-showToast(lost ? `表の上限（${TABLE_MAX.rows}行・${TABLE_MAX.cols}列）を超えた${lost}マス分は入りませんでした` : `${rows.length}行に分けました`,lost ? 'warn' : 'ok');
+showToast(lost ? lostNote(lost) : `${rows.length}行に分けました`,lost ? 'warn' : 'ok');
 }
 // 押しても入力欄から抜けず、キーボードを出したままにする
 ['pointerdown','mousedown'].forEach(k=>box.addEventListener(k,e=>{ e.stopPropagation(); if(e.target!==area) e.preventDefault(); }));
@@ -10595,6 +10609,15 @@ const a=activeCell(), t=n.table, take=()=>{ e.preventDefault(); e.stopImmediateP
 const dir={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down'}[e.key] || (e.key==='Tab' ? (e.shiftKey?'left':'right') : '');
 if(dir && a){
 take();
+if(e.shiftKey && e.key!=='Tab'){
+// Shift＋矢印で範囲を広げる
+if(a.key==='title') return;
+const from=cellPlace(t,a.to||a.key), row=t.rows[from.r+(dir==='down')-(dir==='up')], col=t.cols[from.c+(dir==='right')-(dir==='left')];
+if(!row || !col) return;
+cellAt={id:n.id,key:a.key,to:row.id+':'+col.id};
+draw(); revealCell(n,cellAt.to); syncPanel(); focusCanvasForShortcuts();
+return;
+}
 const next=step(a.key,t,dir);
 if(!next) return;
 cellAt={id:n.id,key:next};
@@ -10603,9 +10626,86 @@ draw(); revealCell(n,next); focusCanvasForShortcuts();
 else if(e.key==='Enter' || e.key==='F2'){ take(); if(!e.repeat) openCell(n.id,a?.key||''); }
 else if((e.key==='Delete' || e.key==='Backspace') && a){
 take();
-if(!textOf(n,a.key)) return;
-snapshot(); editTable(n,x=>{ if(a.key==='title') n.label=''; else x.cells[a.key].t=''; }); renderNow();
+const keys=a.key==='title' ? ['title'] : cellKeysInScope(a);
+if(!keys.some(k=>textOf(n,k))) return;
+snapshot(); editTable(n,x=>{ if(a.key==='title') n.label=''; else keys.forEach(k=>{ x.cells[k].t=''; }); }); renderNow();
 }
+},true);
+
+// ---- PC：Shiftを押しながらドラッグして範囲を選び、コピーと貼り付けをする ----
+let picking=null;
+window.startCellRange=({id,key})=>{
+if(cellEdit) closeCell();
+const a=soleTable()?.id===id ? activeCell() : null;
+picking={id,key,from:a && a.key!=='title' ? a.key : ''};
+if(soleTable()?.id!==id) setSingleSelection(id);
+cellAt={id,key,scope:cellAt?.scope};
+draw(); syncPanel();
+};
+function cellUnder(n,e){
+const rb=sv.getBoundingClientRect(), p=toS(e.clientX-rb.left,e.clientY-rb.top), l=getTableLayout(n), x=p.x-n.x+n.w/2, y=p.y-n.y+n.h/2;
+const near=(v,a,size)=>v<a ? a-v : v>a+size ? v-a-size : 0;
+return l.cells.reduce((best,b)=>{ const d=near(x,b.x,b.w)+near(y,b.y,b.h); return !best || d<best.d ? {d,key:b.key} : best; },null).key;
+}
+window.addEventListener('mousemove',e=>{
+if(!picking) return;
+const n=nb(picking.id);
+if(!n){ picking=null; return; }
+const to=cellUnder(n,e);
+if(to===(cellAt.to||cellAt.key)) return;
+picking.moved=true;
+cellAt.to=to;
+draw(); syncPanel();
+});
+window.addEventListener('mouseup',()=>{
+if(!picking) return;
+// 動かさずに離したら、選んでいたマスからそこまでを選ぶ
+if(!picking.moved && picking.from) cellAt={...cellAt,key:picking.from,to:picking.key};
+picking=null;
+draw(); syncPanel(); focusCanvasForShortcuts();
+});
+const clipCell=e=>{
+if(cellEdit || document.querySelector('dialog[open]') || document.getElementById('map-shelf')?.classList.contains('open') || canvasShortcutBlocked() || /^(INPUT|TEXTAREA|SELECT)$/.test(focusedField()?.tagName||'')) return null;
+const a=activeCell();
+return a && a.key!=='title' ? a : null;
+};
+function copyCells(e){
+const a=clipCell(e);
+if(!a || !e.clipboardData) return;
+e.preventDefault(); e.stopImmediatePropagation();
+const {r0,r1,c0,c1}=cellRange(a), t=a.n.table;
+const rows=t.rows.slice(r0,r1+1).map(r=>t.cols.slice(c0,c1+1).map(c=>t.cells[r.id+':'+c.id].t));
+const count=rows.length*rows[0].length, quote=v=>/[\t\n"]/.test(v) ? '"'+v.replace(/"/g,'""')+'"' : v;
+e.clipboardData.setData('text/plain',count===1 ? rows[0][0] : rows.map(row=>row.map(quote).join('\t')+'\n').join(''));
+// 1マスだけのときは、改行を含む文章としても貼れるよう、表の形は付けない
+if(count>1) e.clipboardData.setData('text/html','<table>'+rows.map(row=>'<tr>'+row.map(v=>'<td>'+escapeHtml(v).replace(/\n/g,'<br>')+'</td>').join('')+'</tr>').join('')+'</table>');
+if(e.type==='cut' && rows.some(row=>row.some(Boolean))){
+snapshot();
+editTable(a.n,x=>cellKeysInScope({...a,scope:'cell'}).forEach(k=>{ x.cells[k].t=''; }));
+renderNow(); focusCanvasForShortcuts();
+}
+showToast(`${count}マスを${e.type==='cut' ? '切り取りました' : 'コピーしました'}`);
+}
+window.addEventListener('copy',copyCells,true);
+window.addEventListener('cut',copyCells,true);
+window.addEventListener('paste',e=>{
+const a=clipCell(e), text=(e.clipboardData?.getData('text/plain')||'').replace(/\r\n?/g,'\n');
+if(!a || !text || tryParseSubtreeClipboardPayload(text)) return;
+const sheet=text.includes('\t') || /<table[\s>]/i.test(e.clipboardData.getData('text/html')||'');
+// 1マスに普通の文章を貼るときは、これまでどおり入力欄で受ける
+if(!sheet && !a.to) return;
+let rows=sheet ? parseSheet(text,true) : parseLines(text);
+if(!rows.length) return;
+e.preventDefault(); e.stopImmediatePropagation();
+const b=cellRange(a), t=a.n.table, key=t.rows[b.r0].id+':'+t.cols[b.c0].id;
+// 1つだけコピーしたものは、選んだマス全部に入れる
+if(rows.length===1 && rows[0].length===1 && a.to) rows=Array.from({length:b.r1-b.r0+1},()=>Array(b.c1-b.c0+1).fill(rows[0][0]));
+const wide=Math.max(...rows.map(x=>x.length));
+snapshot();
+const lost=fillCells(a.n,key,rows,wide), at=cellPlace(a.n.table,key), now=a.n.table;
+cellAt={id:a.n.id,key,to:now.rows[Math.min(now.rows.length,at.r+rows.length)-1].id+':'+now.cols[Math.min(now.cols.length,at.c+wide)-1].id,scope:cellAt.scope};
+renderNow(); syncPanel(); focusCanvasForShortcuts();
+if(lost) showToast(lostNote(lost),'warn');
 },true);
 
 // ---- 色、行と列 ----
@@ -10637,6 +10737,8 @@ if(kind===k){ closePanel(); focusCanvasForShortcuts(); return; }
 closePanel();
 const a=activeCell();
 if(!a || a.key==='title') cellAt={id:n.id,key:n.table.rows[1].id+':'+n.table.cols[1].id,scope:'cell'};
+// 行と列の操作は1マスを基準にするため、範囲は解く
+if(k==='grid') cellAt.to='';
 if(document.activeElement===area) area.blur();
 kind=k;
 panel.querySelectorAll('[data-kind]').forEach(d=>{ d.hidden=d.dataset.kind!==k; });
