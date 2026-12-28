@@ -10199,6 +10199,8 @@ if(document.readyState==='loading') document.addEventListener('DOMContentLoaded'
 #cell-edit textarea:focus{border-color:var(--c-focus)}
 #cell-edit button{min-width:0;height:36px;padding:0 10px;border:0;border-radius:4px;background:none;color:var(--c-ink);font:inherit;white-space:nowrap;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 #cell-edit button:active{background:var(--c-hover)}
+#cell-edit header button{padding:0 18px;font-weight:700;background:var(--c-on) !important;color:var(--c-on-ink)}
+#cell-edit.docked header{padding:4px 0 6px 4px}
 #cell-edit .keys{display:flex;gap:4px;margin-top:4px}
 #cell-edit .keys button{flex:1 1 0;display:grid;place-items:center}
 #cell-edit .keys [data-act=list]{flex:1.8 1 0}
@@ -10297,7 +10299,7 @@ openCell(n.id,n.table.rows[0].id+':'+n.table.cols[1].id);
 
 // ---- マスを書く。スマホではキーボードの上に、PCではマスの上に出す ----
 const arrow=(act,label,d)=>`<button type="button" tabindex="-1" data-act="${act}" aria-label="${label}">${svg(`<path d="${d}"/>`)}</button>`;
-const box=html(`<div id="cell-edit" hidden><header><b></b><button type="button" tabindex="-1" data-act="close">閉じる</button></header><textarea id="cell-text" rows="2" spellcheck="false"></textarea><div class="keys"><button type="button" tabindex="-1" data-act="list">・箇条書き</button>${arrow('left','左のマスへ','M19 12H5M11 6l-6 6 6 6')}${arrow('up','上のマスへ','M12 19V5M6 11l6-6 6 6')}${arrow('down','下のマスへ','M12 5v14M6 13l6 6 6-6')}${arrow('right','右のマスへ','M5 12h14M13 6l6 6-6 6')}</div></div>`);
+const box=html(`<div id="cell-edit" hidden><header><b></b><button type="button" tabindex="-1" data-act="close">完了</button></header><textarea id="cell-text" rows="2" spellcheck="false"></textarea><div class="keys"><button type="button" tabindex="-1" data-act="list">・箇条書き</button>${arrow('left','左のマスへ','M19 12H5M11 6l-6 6 6 6')}${arrow('up','上のマスへ','M12 19V5M6 11l6-6 6 6')}${arrow('down','下のマスへ','M12 5v14M6 13l6 6 6-6')}${arrow('right','右のマスへ','M5 12h14M13 6l6 6-6 6')}</div></div>`);
 const area=box.querySelector('textarea'), name=box.querySelector('b');
 cw.append(box);
 const textOf=(n,key)=>key==='title' ? n.label : n.table.cells[key]?.t||'';
@@ -10357,6 +10359,7 @@ box.hidden=false;
 if(touch.matches && box.parentNode!==document.body) document.body.append(box);
 else if(!touch.matches && box.parentNode!==cw) cw.append(box);
 if(!typed) area.value=cellEdit.was;
+area.enterKeyHint=key==='title' ? 'done' : 'enter';
 document.body.classList.toggle('writing-by-touch',touch.matches);
 syncKeys();
 sizeArea();
@@ -10448,17 +10451,22 @@ if(!cellEdit) return;
 e.stopPropagation();
 if(e.key==='Escape' || (e.key==='Enter' && (e.ctrlKey||e.metaKey))){ e.preventDefault(); closeCell(); return; }
 if(e.key==='Tab'){ e.preventDefault(); if(!go(e.shiftKey?'left':'right')) closeCell(); return; }
-if(e.key!=='Enter' || e.shiftKey) return;
-// 見出しと名前は、Enterで次へ進む
-const n=nb(cellEdit.id), at=cellEdit.key==='title' ? null : cellPlace(n.table,cellEdit.key);
-if(!at || !at.r){ e.preventDefault(); if(!go('right')) closeCell(); return; }
-if(!at.c){ e.preventDefault(); if(!go('down')) closeCell(); return; }
-const v=area.value, from=v.lastIndexOf('\n',area.selectionStart-1)+1, line=v.slice(from,area.selectionStart);
-if(!/^[・•]/.test(line)) return;
-e.preventDefault();
-if(line.length===1){ area.setSelectionRange(from,area.selectionStart); insert(''); }
-else insert('\n'+line[0]);
+if(e.key==='Enter' && breakLine()) e.preventDefault();
 });
+// スマホのキーボードには、改行がキーではなく入力としてだけ届くものがある
+area.addEventListener('beforeinput',e=>{
+if(cellEdit && !e.isComposing && /^insert(LineBreak|Paragraph)$/.test(e.inputType) && breakLine()) e.preventDefault();
+});
+// 改行。箇条書きの途中なら次の行にも印を付け、印だけの行なら箇条書きを終える。表の名前は1行なので、完了にする
+function breakLine(){
+if(cellEdit.key==='title'){ closeCell(); return true; }
+const v=area.value, from=v.lastIndexOf('\n',area.selectionStart-1)+1, line=v.slice(from,area.selectionStart);
+const mark=(line.match(/^\s*(?:[・•]\s?|[-*]\s)/)||[''])[0];
+if(!mark) return false;
+if(line===mark && !v.slice(area.selectionEnd).split('\n')[0].trim()){ area.setSelectionRange(from,area.selectionStart); insert(''); }
+else insert('\n'+mark);
+return true;
+}
 view?.addEventListener('scroll',placeBox);
 view?.addEventListener('resize',()=>{ placeBox(); if(cellEdit && touch.matches && nb(cellEdit.id)){ revealCell(nb(cellEdit.id),cellEdit.key); placeBox(); } });
 const moved=applyT;
