@@ -10218,6 +10218,9 @@ if(document.readyState==='loading') document.addEventListener('DOMContentLoaded'
 #cell-edit button:active{background:var(--c-hover)}
 #cell-edit header button{padding:0 18px;font-weight:700;background:var(--c-on) !important;color:var(--c-on-ink)}
 #cell-edit.docked header{padding:4px 0 6px 4px}
+#cell-edit [data-act=split]{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;height:44px;margin:4px 0 6px;border:1px solid var(--c-focus);color:var(--c-focus);font-size:15px;font-weight:700}
+#cell-edit [data-act=split][hidden]{display:none}
+#cell-edit [data-act=split] small{font-size:12px;font-weight:500;color:var(--c-sub)}
 #cell-edit .keys{display:flex;gap:4px;margin-top:4px}
 #cell-edit .keys button{flex:1 1 0;display:grid;place-items:center}
 #cell-edit .keys [data-act=list]{flex:1.8 1 0}
@@ -10316,7 +10319,7 @@ openCell(n.id,n.table.rows[0].id+':'+n.table.cols[1].id);
 
 // ---- マスを書く。スマホではキーボードの上に、PCではマスの上に出す ----
 const arrow=(act,label,d)=>`<button type="button" tabindex="-1" data-act="${act}" aria-label="${label}">${svg(`<path d="${d}"/>`)}</button>`;
-const box=html(`<div id="cell-edit" hidden><header><b></b><button type="button" tabindex="-1" data-act="close">完了</button></header><textarea id="cell-text" rows="2" spellcheck="false"></textarea><div class="keys"><button type="button" tabindex="-1" data-act="list">・箇条書き</button>${arrow('left','左のマスへ','M19 12H5M11 6l-6 6 6 6')}${arrow('up','上のマスへ','M12 19V5M6 11l6-6 6 6')}${arrow('down','下のマスへ','M12 5v14M6 13l6 6 6-6')}${arrow('right','右のマスへ','M5 12h14M13 6l6 6-6 6')}</div></div>`);
+const box=html(`<div id="cell-edit" hidden><header><b></b><button type="button" tabindex="-1" data-act="close">完了</button></header><button type="button" tabindex="-1" data-act="split" hidden></button><textarea id="cell-text" rows="2" spellcheck="false"></textarea><div class="keys"><button type="button" tabindex="-1" data-act="list">・箇条書き</button>${arrow('left','左のマスへ','M19 12H5M11 6l-6 6 6 6')}${arrow('up','上のマスへ','M12 19V5M6 11l6-6 6 6')}${arrow('down','下のマスへ','M12 5v14M6 13l6 6 6-6')}${arrow('right','右のマスへ','M5 12h14M13 6l6 6-6 6')}</div></div>`);
 const area=box.querySelector('textarea'), name=box.querySelector('b');
 cw.append(box);
 const textOf=(n,key)=>key==='title' ? n.label : n.table.cells[key]?.t||'';
@@ -10368,6 +10371,7 @@ if(!(selectedNodeIds.size===1 && selectedNodeIds.has(id))) setSingleSelection(id
 const t=n.table;
 if(key!=='title' && !t.cells[key]) key=t.rows[0].id+':'+t.cols[1].id;
 cellAt={id,key};
+offer=null; splitButton.hidden=true;
 cellEdit={id,key,was:textOf(n,key),changed:false};
 name.textContent=cellName(n,key);
 area.setAttribute('aria-label',cellName(n,key));
@@ -10405,7 +10409,7 @@ placeBox();
 function finishText(){
 const e=cellEdit, n=nb(e?.id);
 cellEdit=null;
-if(!n || !e.changed) return;
+if(!n || !e.changed || e.split) return;
 const tidy=textOf(n,e.key).replace(/[^\S\n]+$/gm,'').replace(/^\n+|\n+$/g,'').replace(/\n*[・•]$/,'');
 if(tidy!==textOf(n,e.key)) editTable(n,t=>{ if(e.key==='title') n.label=tidyLabel(tidy); else t.cells[e.key].t=tidy; });
 if(textOf(n,e.key)===e.was) { undoStack.pop(); updateUndoUI(); }
@@ -10450,7 +10454,78 @@ insert(next);
 area.setSelectionRange(caret,caret);
 }
 function insert(text){
+own=true;
+try{ insertText(text); }finally{ own=false; }
+}
+function insertText(text){
 if(!document.execCommand(text ? 'insertText' : 'delete',false,text)){ area.setRangeText(text,area.selectionStart,area.selectionEnd,'end'); write(); }
+}
+// ---- 何行かまとめて貼ったとき、1行ずつ下のマスへ分ける ----
+// 貼り付けの知らせが来ないキーボードもあるため、入力の前後の差から貼られた部分を取り出す
+let own=false, before=null, offer=null;
+const splitButton=box.querySelector('[data-act=split]');
+area.addEventListener('beforeinput',()=>{ before={v:area.value,from:area.selectionStart,to:area.selectionEnd}; });
+const LINE_MARK=/^\s*(?:[・•●○◦▪■]\s*|[-*]\s+|\d{1,2}(?:[.．](?!\d)|[)）])\s*|[①-⑳]\s*)/;
+// 表計算からの貼り付け。改行を含むマスは " で囲まれている
+function parseSheet(text){
+const rows=[[]];
+let cur='', quoted=false;
+for(let i=0;i<text.length;i++){
+const ch=text[i];
+if(quoted){ if(ch!=='"') cur+=ch; else if(text[i+1]==='"'){ cur+='"'; i++; } else quoted=false; }
+else if(ch==='"' && !cur) quoted=true;
+else if(ch==='\t'){ rows[rows.length-1].push(cur); cur=''; }
+else if(ch==='\n'){ rows[rows.length-1].push(cur); cur=''; rows.push([]); }
+else cur+=ch;
+}
+rows[rows.length-1].push(cur);
+while(rows.length && rows[rows.length-1].every(x=>!x.trim())) rows.pop();
+return rows.map(row=>row.map(x=>x.trim()));
+}
+function offerSplit(e){
+if(offer && area.value===offer.after) return;
+offer=null;
+const b=before; before=null;
+if(b && cellEdit && cellEdit.key!=='title' && !own && !/^(history|delete|insertLineBreak|insertParagraph)/.test(e.inputType||'')){
+const after=area.value, text=after.slice(b.from,after.length-(b.v.length-b.to)), sheet=text.includes('\t');
+const rows=sheet ? parseSheet(text) : text.split('\n').map(x=>x.replace(LINE_MARK,'').trim()).filter(Boolean).map(x=>[x]);
+if(rows.length>1 || (sheet && rows[0]?.length>1)){
+rows[0][0]=b.v.slice(0,b.from)+rows[0][0]+b.v.slice(b.to);
+offer={after,rows,wide:Math.max(...rows.map(x=>x.length))};
+}
+}
+const shown=!splitButton.hidden;
+splitButton.hidden=!offer;
+if(offer){
+const t=nb(cellEdit.id).table, at=cellPlace(t,cellEdit.key);
+const over=offer.rows.flatMap((row,i)=>row.map((x,j)=>(i || j) && t.rows[at.r+i] && t.cols[at.c+j] && t.cells[t.rows[at.r+i].id+':'+t.cols[at.c+j].id].t)).filter(Boolean).length;
+splitButton.textContent=offer.wide>1 ? `マスに分ける（${offer.rows.length}行×${offer.wide}列）` : `下のマスへ分ける（${offer.rows.length}行）`;
+if(over) splitButton.append(html(`<small>${over}マスを上書き</small>`));
+}
+if(shown!==!!offer && cellEdit){ placeBox(); revealCell(nb(cellEdit.id),cellEdit.key); placeBox(); }
+}
+function split(){
+if(!offer) return;
+const {rows,wide}=offer, n=nb(cellEdit.id), key=cellEdit.key;
+let lost=0;
+editTable(n,t=>{
+const at=cellPlace(t,key);
+const extend=(list,size,max,prefix)=>{
+const used=new Set(list.map(x=>x.id));
+for(let k=list.length;list.length<Math.min(size,max+1);k++) if(!used.has(prefix+k)) list.push({id:prefix+k,...(prefix==='c' ? {w:TABLE_COL_W} : {})});
+};
+extend(t.rows,at.r+rows.length,TABLE_MAX.rows,'r');
+extend(t.cols,at.c+wide,TABLE_MAX.cols,'c');
+rows.forEach((row,i)=>row.forEach((text,j)=>{
+const r=t.rows[at.r+i], c=t.cols[at.c+j];
+if(!r || !c){ if(text) lost++; return; }
+t.cells[r.id+':'+c.id]={...t.cells[r.id+':'+c.id],t:text};
+}));
+});
+cellEdit.split=true;
+closeCell();
+revealCell(n,key);
+showToast(lost ? `表の上限（${TABLE_MAX.rows}行・${TABLE_MAX.cols}列）を超えた${lost}マス分は入りませんでした` : `${rows.length}行に分けました`,lost ? 'warn' : 'ok');
 }
 // 押しても入力欄から抜けず、キーボードを出したままにする
 ['pointerdown','mousedown'].forEach(k=>box.addEventListener(k,e=>{ e.stopPropagation(); if(e.target!==area) e.preventDefault(); }));
@@ -10458,10 +10533,10 @@ if(!document.execCommand(text ? 'insertText' : 'delete',false,text)){ area.setRa
 box.addEventListener('click',e=>{
 const act=e.target.closest('button')?.dataset.act;
 if(!act || !cellEdit) return;
-if(act==='close') closeCell(); else if(act==='list') toggleList(); else go(act);
+if(act==='close') closeCell(); else if(act==='list') toggleList(); else if(act==='split') split(); else go(act);
 });
 area.addEventListener('compositionstart',()=>{ if(!cellEdit) startTyped(); });
-area.addEventListener('input',()=>{ if(cellEdit) write(); else if(area.value) startTyped(); });
+area.addEventListener('input',e=>{ if(cellEdit) write(); else if(area.value) startTyped(); offerSplit(e); });
 area.addEventListener('blur',()=>{ if(cellEdit) closeCell(); else box.hidden=true; });
 area.addEventListener('keydown',e=>{
 if(!cellEdit) return;
