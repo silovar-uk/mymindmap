@@ -3408,8 +3408,7 @@ function isBlankCard(n){
 return !String(n.label||'').trim() || (nodes.length===1 && !edges.length && n.label==='サンプル');
 }
 // 空の箱には1行目を書き、文字のある箱にはその下へつなぐ。箱がなければ空白に置く
-function pasteOutline(raw,targetId){
-const roots=parseOutline(raw);
+function pasteOutline(raw,targetId,roots=parseOutline(raw)){
 const count=items=>items.reduce((t,x)=>t+1+count(x.children),0);
 const total=count(roots);
 if(!total) return;
@@ -3437,6 +3436,193 @@ setSingleSelection(target?.id || added[0]?.id);
 showBranches(target ? [target,...added] : added);
 renderNow();
 showToast(`${total}件のノードを追加しました`);
+}
+// ---- PowerPointなどの図形を箱にする ----
+// Officeは図形をコピーすると、画像と一緒にSVGも渡す。その中の文字と位置だけを使う
+const SHAPE_TAGS=['rect','path','ellipse','circle','polygon'];
+const SHAPE_ATTRS=['x','y','dx','dy','width','height','d','points','cx','cy','r','rx','ry','transform','font-size','font-weight','font-family','text-anchor'];
+function readShapes(svgText){
+const doc=new DOMParser().parseFromString(String(svgText).replace(/^\uFEFF/,'').replace(/\0+$/,''),'image/svg+xml');
+if(doc.querySelector('parsererror') || doc.documentElement.localName!=='svg') return [];
+const NS='http://www.w3.org/2000/svg';
+const host=document.createElement('div');
+host.style.cssText='position:fixed;left:0;top:0;width:0;height:0;overflow:hidden;visibility:hidden;pointer-events:none';
+const svg=document.createElementNS(NS,'svg');
+svg.setAttribute('width','4000'); svg.setAttribute('height','4000');
+const drawn=[];
+// 必要な要素と属性だけを写す。スクリプトや外部の画像は持ち込まない
+const copy=(from,to)=>{
+for(const c of from.childNodes){
+if(c.nodeType===3){
+if(from.localName!=='text' && from.localName!=='tspan') continue;
+const text=c.nodeValue.replace(/[\t\r\n]+ */g,'').replace(/\u00a0/g,' ');
+if(!text) continue;
+const span=document.createElementNS(NS,'tspan');
+span.textContent=text; span.style.whiteSpace='pre';
+to.appendChild(span);
+if(text.trim()) drawn.push({el:span,text});
+continue;
+}
+if(c.nodeType!==1 || c.namespaceURI!==NS || !['svg','g','a','text','tspan',...SHAPE_TAGS].includes(c.localName)) continue;
+const el=document.createElementNS(NS,c.localName==='svg' || c.localName==='a' ? 'g' : c.localName);
+SHAPE_ATTRS.forEach(a=>{ if(c.hasAttribute(a) && !(c.localName==='svg')) el.setAttribute(a,c.getAttribute(a)); });
+to.appendChild(el);
+if(SHAPE_TAGS.includes(c.localName)){
+// 線だけの図形（矢印やコネクタ）は箱の枠とみなさない
+if(c.localName!=='path' || c.getAttribute('fill')!=='none' || /z/i.test(c.getAttribute('d')||'')) drawn.push({el});
+}else copy(c,el);
+}
+};
+copy(doc.documentElement,svg);
+host.attachShadow({mode:'open'}).appendChild(svg);
+document.body.appendChild(host);
+drawn.forEach(d=>{
+const r=d.el.getBoundingClientRect();
+Object.assign(d,{l:r.left,t:r.top,r:r.right,b:r.bottom});
+if(d.text) d.em=Math.max(1,r.height/1.2);
+});
+host.remove();
+return groupShapeText(drawn);
+}
+// 図形のすぐ後に描かれた文字を、その図形の文字としてまとめる
+function groupShapeText(drawn){
+const found=[];
+let shapes=[], texts=[];
+const flush=()=>{
+const byShape=new Map();
+texts.forEach(p=>{
+const x=(p.l+p.r)/2, y=(p.t+p.b)/2;
+const home=shapes.filter(s=>x>=s.l && x<=s.r && y>=s.t && y<=s.b).sort((a,b)=>(a.r-a.l)*(a.b-a.t)-(b.r-b.l)*(b.b-b.t))[0]||null;
+if(!byShape.has(home)) byShape.set(home,[]);
+byShape.get(home).push(p);
+});
+byShape.forEach((list,shape)=>{
+const clusters=clusterText(list,shape ? 2.2 : 1.1);
+clusters.forEach(lines=>{
+const text=joinLines(lines,shape && clusters.length===1 ? shape.r-shape.l : 0);
+if(!text) return;
+const box=shape && clusters.length===1 ? shape : lines.flat().reduce((a,p)=>({l:Math.min(a.l,p.l),t:Math.min(a.t,p.t),r:Math.max(a.r,p.r),b:Math.max(a.b,p.b)}));
+found.push({text,l:box.l,t:box.t,r:box.r,b:box.b});
+});
+});
+shapes=[]; texts=[];
+};
+drawn.forEach(d=>{
+if(d.text) texts.push(d);
+else{ if(texts.length) flush(); shapes.push(d); }
+});
+flush();
+return found;
+}
+// 行に分け、離れている行どうしは別のかたまりにする
+function clusterText(pieces,gap){
+const lines=[];
+[...pieces].sort((a,b)=>a.l-b.l).forEach(p=>{
+const y=(p.t+p.b)/2;
+const line=lines.find(k=>{ const q=k[k.length-1]; return Math.abs((q.t+q.b)/2-y)<Math.max(p.em,q.em)*.5 && p.l-q.r<Math.max(p.em,q.em)*3; });
+if(line) line.push(p); else lines.push([p]);
+});
+const span=k=>({l:Math.min(...k.map(p=>p.l)),r:Math.max(...k.map(p=>p.r)),t:Math.min(...k.map(p=>p.t)),b:Math.max(...k.map(p=>p.b)),em:Math.max(...k.map(p=>p.em))});
+const clusters=[];
+lines.sort((a,b)=>span(a).t-span(b).t).forEach(k=>{
+const s=span(k);
+const c=clusters.find(c=>{ const q=span(c[c.length-1]); return s.t-q.b<Math.max(s.em,q.em)*gap && s.l<q.r && s.r>q.l; });
+if(c) c.push(k); else clusters.push([k]);
+});
+return clusters;
+}
+// 図形の幅で折り返された行はつなぎ、改行された行は改行のまま残す
+function joinLines(lines,width){
+const rows=lines.map(k=>{
+let text='', prev=null;
+k.forEach(p=>{ text+=(prev && p.l-prev.r>p.em*.2 && !/\s$/.test(text) && !/^\s/.test(p.text) ? ' ' : '')+p.text; prev=p; });
+return {text:text.replace(/\s+/g,' ').trim(),l:k[0].l,r:prev.r,em:k[0].em};
+}).filter(x=>x.text);
+if(rows.length>2 && rows.every(x=>x.text.length===1)) return rows.map(x=>x.text).join('');
+const widest=Math.max(0,...rows.map(x=>x.r-x.l));
+return rows.reduce((out,row,i)=>{
+if(!i) return row.text;
+const prev=rows[i-1], w=prev.r-prev.l;
+const latin=/[A-Za-z0-9,.;:]$/.test(prev.text) && /^[A-Za-z0-9]/.test(row.text);
+const next=latin ? (row.text.match(/^\S+/)[0].length+1)*prev.em*.55 : prev.em;
+const room=width ? width-prev.em*.8 : Math.max(widest,prev.em*12);
+const bullet=/^[・•◦‣▪▫■□●○◆◇▶►*–-]/.test(row.text);
+return out+(!bullet && w+next>room ? (latin ? ' ' : '') : '\n')+row.text;
+},'');
+}
+// 図形どうしの並びを保ち、箱が重ならないところまで間隔を広げる
+function arrangeShapes(list,shapes){
+list.forEach(n=>updateNodeMetrics(n));
+const ox=Math.min(...shapes.map(s=>s.l)), oy=Math.min(...shapes.map(s=>s.t));
+let sx=.6, sy=.6;
+for(let i=0;i<list.length;i++) for(let j=0;j<list.length;j++){
+if(i===j) continue;
+const a=shapes[i], b=shapes[j];
+if(b.l>=a.r-2 && b.t<a.b && b.b>a.t) sx=Math.max(sx,(list[i].w+GRID*2)/(b.l-a.l));
+if(b.t>=a.b-2 && b.l<a.r && b.r>a.l) sy=Math.max(sy,(list[i].h+GRID*1.5)/(b.t-a.t));
+}
+sx=Math.min(sx,3); sy=Math.min(sy,3);
+const snap=v=>Math.round(v/GRID)*GRID;
+const place=list.map((n,i)=>({n,l:snap((shapes[i].l-ox)*sx),t:snap((shapes[i].t-oy)*sy)})).sort((a,b)=>a.t-b.t||a.l-b.l);
+const over=(p,q)=>p.l<q.l+q.n.w+GRID/2 && p.l+p.n.w>q.l-GRID/2 && p.t<q.t+q.n.h+GRID/2 && p.t+p.n.h>q.t-GRID/2;
+place.forEach((p,i)=>{
+for(let hit;(hit=place.slice(0,i).find(q=>over(p,q)));) p.t=Math.ceil((hit.t+hit.n.h+GRID/2)/GRID)*GRID;
+});
+return place;
+}
+function pasteShapes(found){
+const rows=[...found].sort((a,b)=>a.t<b.b-(b.b-b.t)/2 && b.t<a.b-(a.b-a.t)/2 ? a.l-b.l : a.t-b.t);
+if(rows.length>500){ showToast('一度に貼れるのは500個までです','warn'); return; }
+if(inlineEdit) commitInlineEditor();
+const target=selectedNodeIds.size===1 && !soleTable() ? nb([...selectedNodeIds][0]) : null;
+const alone=target && isBlankCard(target) && !edges.some(e=>e.from===target.id || e.to===target.id);
+// 箱を選んでいるときは、文字の貼り付けと同じくその下へつなぐ
+if(target && !alone){ pasteOutline('',target.id,rows.map(x=>({text:x.text,url:'',children:[]}))); return; }
+snapshot();
+const others=getVisibleNodes().filter(n=>n!==target).map(getNodeWorldRect);
+const c=target ? {x:target.x-target.w/2,y:target.y-target.h/2} : lastCanvasBlankWorldPoint||getViewportCenterWorld();
+const list=rows.map((x,i)=>{
+if(!i && target){ target.label=x.text; return target; }
+const n=normalizeNode({id:'n'+(nid++),label:x.text,subtext:'',status:'none',collapsed:false,fitMode:'shrink',favorite:shouldAutoFavoriteNewNodes(),createdAt:Date.now(),x:0,y:0,order:getNextOutlineOrder(null),color:getColorForNewNode({parentId:null,sourceId:null,newDepth:0})});
+nodes.push(n);
+return n;
+});
+depthCache=null;
+const place=arrangeShapes(list,rows);
+const left=Math.round(c.x/GRID)*GRID;
+let top=Math.round(c.y/GRID)*GRID;
+const hit=()=>place.some(p=>others.some(o=>left+p.l<o.right+GRID/2 && left+p.l+p.n.w>o.left-GRID/2 && top+p.t<o.bottom+GRID/2 && top+p.t+p.n.h>o.top-GRID/2));
+for(let i=0;i<2000 && hit();i++) top+=GRID;
+place.forEach(p=>{ p.n.x=left+p.l+p.n.w/2; p.n.y=top+p.t+p.n.h/2; });
+if(target && getPrimaryTitleNode()?.id===target.id) syncTitleWithFirstNodeLabel(target.label,{lock:true});
+setSingleSelection(list[0].id);
+if(list.length>1){ selectedNodeIds=new Set(list.map(n=>n.id)); }
+showBranches(list);
+renderNow();
+showToast(`${list.length}件のノードを追加しました`);
+}
+let readingShapes=false;
+async function pasteShapesFromClipboard(){
+if(readingShapes) return;
+if(!navigator.clipboard?.read || !window.ClipboardItem?.supports?.('image/svg+xml')){ showToast('図形の貼り付けは、PCのChromeかEdgeで使えます','warn'); return; }
+readingShapes=true;
+try{
+let svg='';
+for(const item of await navigator.clipboard.read()){
+if(item.types.includes('image/svg+xml')) svg=await (await item.getType('image/svg+xml')).text();
+}
+const found=svg ? readShapes(svg) : [];
+if(found.length) pasteShapes(found);
+else showToast(svg ? '文字の入った図形がありません' : '画像からは文字を取り出せません','warn');
+}catch(err){
+console.warn('図形の貼り付け',err);
+const state=await navigator.permissions?.query({name:'clipboard-read'}).then(x=>x.state,()=>'');
+showToast(err?.name!=='NotAllowedError' ? '図形を読み取れませんでした'
+: window.top!==window ? 'プレビューの中では貼れません。ChromeかEdgeで直接開いてください'
+: state==='denied' ? 'クリップボードがブロックされています。アドレスバー左のアイコンから許可してください'
+: state==='granted' ? '画面を一度クリックして、もう一度貼ってください'
+: 'クリップボードの使用を許可して、もう一度貼ってください','warn');
+}finally{ readingShapes=false; }
 }
 function growBranches(items,parentId,added,below=null,firstTone){
 if(!items.length) return;
@@ -5405,6 +5591,12 @@ if(copyTextToClipboard(textValue,{successMessage:'選択中のノード枝をJSO
 document.addEventListener('paste',e=>{
 if(ep.style.display==='block' || eep.style.display==='block') return;
 const activeEl=focusedField();
+const onCanvas=!/^(INPUT|TEXTAREA|SELECT)$/.test(activeEl?.tagName||'') && !activeEl?.isContentEditable;
+if((onCanvas || (activeEl===inlineEl && !inlineEdit?.sub)) && !e.defaultPrevented && !e.clipboardData?.getData('text/plain').trim() && [...(e.clipboardData?.items||[])].some(x=>x.type.startsWith('image/'))){
+e.preventDefault();
+pasteShapesFromClipboard();
+return;
+}
 const tag=(activeEl?.tagName||'').toUpperCase();
 if(tag==='INPUT' || tag==='TEXTAREA' || tag==='SELECT' || activeEl?.isContentEditable) return;
 const raw=e.clipboardData?.getData('text/plain') || '';
@@ -9729,7 +9921,7 @@ const groups=[
 ['書く',[['空白をクリックして入力','その場所に箱を作る'],['箱をクリックして入力','補足を書く'],['Enter','書き終える'],['Shift+Enter','箱の中で改行'],['Esc','やめる']]],
 ['箱を選んでいるとき',[['Tab','子を追加'],['Enter','同じ階層に追加'],['矢印','となりの箱へ'],['Delete','消す'],['F2','箱の文字を書き直す'],['M+B','色を変える（Shiftで逆順）'],['M+O','灰色にする・戻す'],['M+Shift+C / V','色をコピー・貼り付け'],['M+E','テキストでコピー'],['M+C / V','枝をコピー・貼り付け']]],
 ['表',[['Tab・矢印','となりのマスへ'],['Shift+矢印','範囲を選ぶ'],['Enter','マスを書く'],['M+Enter','書き終える'],['境目をドラッグ','幅・高さを変える'],['境目をダブルクリック','文字に合わせる'],['右下の角をドラッグ','表全体の大きさを変える']]],
-['全体',[['M+Z','戻す'],['M+Y','やり直す'],['Shift+ドラッグ','囲んで選ぶ'],['M+クリック','選択に追加・解除'],['M+ドラッグ','箱をコピー'],['M+スクロール','拡大・縮小']]]
+['全体',[['M+Z','戻す'],['M+Y','やり直す'],['Shift+ドラッグ','囲んで選ぶ'],['M+クリック','選択に追加・解除'],['M+ドラッグ','箱をコピー'],['M+V','PowerPointの図形を箱にする'],['M+スクロール','拡大・縮小']]]
 ];
 const d=document.createElement('dialog');
 d.id='keys-dialog'; d.className='link-dialog';
