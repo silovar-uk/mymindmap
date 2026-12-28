@@ -453,7 +453,7 @@ const inheritTone=tone=>tone==='hai' ? undefined : tone;
 function normalizeNode(n){
 // 表の名前は空でもよい。前の版で自動的に入った「表」も、名前なしとして扱う
 const label=n.table && ['','表','新規案件'].includes(String(n.label||'').trim()) ? '' : (n.label||'新規案件').trim() || '新規案件';
-const subtext=stripLineBreaks(n.subtext||'').trim();
+const subtext=tidyLabel(n.subtext);
 // 以前のデータで「完了」になっている箱も、ふつうの箱として読み込む
 const status='none';
 const collapsed=!!n.collapsed;
@@ -2489,14 +2489,15 @@ const number=viewPrefs.numbers && !share ? getNodeNumberLabel(n,numberMap) : '';
 const title=wrapCard((number ? number+'　' : '')+(n.label||'新規案件'),`${weight} ${fontSize}px ${CARD_FONT}`,max);
 const sub=share || !n.subtext ? {lines:[],width:0} : wrapCard(n.subtext,`400 13px ${CARD_FONT}`,max);
 const created=!share && meta?.showAddedAt && Number.isFinite(n.createdAt) ? formatNodeCreatedAt(n.createdAt) : '';
-const editing=inlineEdit?.id===n.id;
+const writing=inlineEdit?.id===n.id, editingSub=writing && inlineEdit.sub, editing=writing && !editingSub;
 const rows=editing ? inlineEdit.rows : title.lines.length;
-const textWidth=Math.max(editing ? max : title.width, sub.width, created ? 96 : 0);
+const subRows=editingSub ? inlineEdit.rows : sub.lines.length;
+const textWidth=Math.max(writing ? max : title.width, sub.width, created ? 96 : 0);
 return {
-depth,row,fontSize,weight,rows,editing,created,
+depth,row,fontSize,weight,rows,subRows,editing,editingSub,created,
 titleLines:title.lines,subLines:sub.lines,
 w:Math.max(GRID*3,Math.ceil((textWidth+NODE_INNER_PAD_X*2)/GRID)*GRID),
-h:rows*row+(sub.lines.length+(created?1:0)+1)*GRID
+h:rows*row+(subRows+(created?1:0)+1)*GRID
 };
 }
 function updateNodeMetrics(n,numberMap=null){
@@ -2768,6 +2769,8 @@ const p=resolvePaint(n);
 const selected=!exportRendering && isSelected(n.id);
 const linking=!exportRendering && mode==='edge' && efrom===n.id;
 const left=-n.w/2, top=-n.h/2;
+// 補足がまだない箱は、書ける行を下に1行だけ見せる（箱の大きさと線の位置は変えない）
+const hint=subHintId()===n.id, h=n.h+(hint?GRID:0);
 const g=svgEl('g',{'data-id':n.id,class:'node-card',transform:`translate(${geom.x},${geom.y})`});
 if(selected || linking) g.classList.add('is-active');
 if(focusGroups){
@@ -2775,9 +2778,9 @@ g.classList.add(`focus-node-${getNodeFocusRole(n.id,focusGroups)}`);
 if(selected) g.classList.add('is-selected');
 }
 g.style.cursor='grab';
-svgEl('rect',{class:'node-shadow',x:left,y:top+1.5,width:n.w,height:n.h,rx:4,fill:p.shadow,'fill-opacity':p.shadowOpacity,'pointer-events':'none'},g);
-svgEl('rect',{class:'node-base',x:left,y:top,width:n.w,height:n.h,rx:4,fill:selected||linking?p.selected:p.fill,stroke:p.edge,'stroke-opacity':selected||linking?1:p.lineOpacity,'stroke-width':selected||linking?(isPaper()?1.5:2.5):layout.depth===0?1.75:1},g);
-if(selected||linking) svgEl('rect',{class:'node-ring',x:left-5,y:top-5,width:n.w+10,height:n.h+10,rx:8,fill:'none','vector-effect':'non-scaling-stroke','pointer-events':'none'},g);
+svgEl('rect',{class:'node-shadow',x:left,y:top+1.5,width:n.w,height:h,rx:4,fill:p.shadow,'fill-opacity':p.shadowOpacity,'pointer-events':'none'},g);
+svgEl('rect',{class:'node-base',x:left,y:top,width:n.w,height:h,rx:4,fill:selected||linking?p.selected:p.fill,stroke:p.edge,'stroke-opacity':selected||linking?1:p.lineOpacity,'stroke-width':selected||linking?(isPaper()?1.5:2.5):layout.depth===0?1.75:1},g);
+if(selected||linking) svgEl('rect',{class:'node-ring',x:left-5,y:top-5,width:n.w+10,height:h+10,rx:8,fill:'none','vector-effect':'non-scaling-stroke','pointer-events':'none'},g);
 const content=svgEl('g',{'clip-path':'none','pointer-events':'none','font-family':CARD_FONT},g);
 const x=left+NODE_INNER_PAD_X;
 const y=top+NODE_INNER_PAD_X;
@@ -2790,12 +2793,14 @@ const t=svgEl('text',{class:'node-title',x,y:y+i*layout.row+layout.row/2+layout.
 t.textContent=line;
 });
 const subTop=y+layout.rows*layout.row;
-layout.subLines.forEach((line,i)=>{
+if(!exportRendering && !layout.editingSub && waitingSubId()===n.id) svgEl('rect',{class:'node-text-hit node-sub-hit',x:x-4,y:subTop,width:n.w-NODE_INNER_PAD_X*2+8,height:Math.max(1,layout.subRows)*GRID,fill:'rgba(0,0,0,0)','pointer-events':'all'},content);
+if(hint) svgEl('text',{class:'node-sub-hint',x,y:subTop+16.5,'font-size':13,fill:p.sub,'fill-opacity':.75},content).textContent='補足';
+if(!layout.editingSub) layout.subLines.forEach((line,i)=>{
 const t=svgEl('text',{class:'node-subtext',x,y:subTop+i*GRID+16.5,'font-size':13,fill:p.sub},content);
 t.textContent=line;
 });
 if(layout.created){
-const t=svgEl('text',{class:'node-created-at',x,y:subTop+layout.subLines.length*GRID+16,'font-size':12,fill:p.sub},content);
+const t=svgEl('text',{class:'node-created-at',x,y:subTop+(layout.subRows+(hint?1:0))*GRID+16,'font-size':12,fill:p.sub},content);
 t.textContent=layout.created;
 }
 if(!share){
@@ -2811,7 +2816,7 @@ ox+=24;
 }
 if(hasVisibleChildren(n.id) && (n.collapsed || !exportRendering)){
 const count=n.collapsed ? String(getCollapsedDescendantCount(n.id)) : '';
-const c=svgEl('g',{'data-id':n.id,'data-action':'toggle-collapse',class:n.collapsed?'node-ctl is-on':'node-ctl',transform:`translate(${n.w/2} ${n.h/2})`},g);
+const c=svgEl('g',{'data-id':n.id,'data-action':'toggle-collapse',class:n.collapsed?'node-ctl is-on':'node-ctl',transform:`translate(${n.w/2} ${top+h})`},g);
 const inner=svgEl('g',{class:'node-ctl-in'},c);
 const wide=n.collapsed ? Math.max(20,count.length*8+20) : 18;
 svgEl('rect',{x:-12,y:-12,width:wide+6,height:24,fill:'rgba(0,0,0,0)'},inner);
@@ -2848,6 +2853,8 @@ visibleEdges.forEach(e=>drawEdge(e,geometry,parentMap,focusGroups));
 NL.innerHTML='';
 visibleNodes.forEach(n=>drawNode(n,geometry.get(n.id),layouts.get(n.id),focusGroups));
 if(exportRendering) return;
+const hinted=subHintId() && NL.querySelector('.node-sub-hint')?.closest('.node-card');
+if(hinted) NL.appendChild(hinted);
 placeInlineEditor();
 updateHUD();
 updateQuickbar();
@@ -3032,17 +3039,48 @@ const id=[...selectedNodeIds][0];
 return nb(id) ? id : null;
 }
 let lastPointerType='mouse';
+const typesByKeyboard=()=>lastPointerType!=='touch' && !appEl.classList.contains('mobile-mode') && !matchMedia('(hover: none)').matches;
+// マウスで押した箱では、打った文字を補足に入れる（矢印キーで選んだ箱は、これまでどおり箱の文字）
+let subTargetId=null;
+function waitingSubId(){
+const id=typingTargetId();
+return id && id===subTargetId && !meta?.presentationMode ? id : null;
+}
+function subHintId(){
+const id=exportRendering ? null : waitingSubId();
+return id && !nb(id).subtext ? id : null;
+}
+// 待っている入力欄に、続きを書く補足を先に入れておく（変換の途中で中身を変えないため）
+let armedText='';
+function armInlineEditor(){
+const id=typingTargetId();
+if(!id) return;
+const sub=waitingSubId()===id, text=sub ? nb(id).subtext||'' : '';
+const key=JSON.stringify([id,sub,text]);
+if(key===armedText) return;
+armedText=key;
+inlineEl.value=text;
+inlineEl.setSelectionRange(text.length,text.length);
+}
+function clickedNode(id,onSub){
+if(!typesByKeyboard() || mode!=='select' || typingTargetId()!==id) return;
+const again=onSub && waitingSubId()===id;
+subTargetId=id;
+if(again){ openInlineEditor(id,{sub:true}); return; }
+draw();
+}
 function readyToType(){
-if(!inlineReady || lastPointerType==='touch' || appEl.classList.contains('mobile-mode') || matchMedia('(hover: none)').matches) return false;
+if(!inlineReady || !typesByKeyboard()) return false;
 if(window.armTableCell?.()) return true;
 if(!typingTargetId()) return false;
-if(document.activeElement===inlineEl) return true;
-inlineEl.value='';
+if(document.activeElement===inlineEl){ armInlineEditor(); return true; }
+armedText='';
 inlineEl.style.display='block';
 inlineEl.style.opacity='0';
 inlineEl.style.pointerEvents='none';
 placeInlineEditor();
 inlineEl.focus({preventScroll:true});
+armInlineEditor();
 return true;
 }
 window.addEventListener('pointerdown',e=>{ lastPointerType=e.pointerType; },true);
@@ -3052,13 +3090,13 @@ if(!el || el===document.body || el===cw || (el.tagName==='BUTTON' && el.closest(
 }),true);
 function startTyping(){
 const id=typingTargetId();
-if(!id){ inlineEl.value=''; return false; }
-openInlineEditor(id,{typed:true});
+if(!id){ inlineEl.value=''; armedText=''; return false; }
+openInlineEditor(id,{typed:true,sub:waitingSubId()===id});
 return true;
 }
 inlineEl.addEventListener('compositionstart',()=>{ if(!inlineEdit) startTyping(); });
 inlineReady=true;
-function openInlineEditor(id,{typed=false}={}){
+function openInlineEditor(id,{typed=false,sub=false}={}){
 if(inlineEdit) commitInlineEditor();
 const n=nb(id);
 if(!n) return;
@@ -3067,25 +3105,28 @@ lastNodeClick={id:null,time:0};
 closeEp(); closeEep();
 setSingleSelection(id);
 updateNodeMetrics(n);
-inlineEdit={id,rows:1,x:n.x,y:n.y,w:n.w,h:n.h,label:n.label,title:meta.title,fresh:freshNodeId===id};
+inlineEdit={id,rows:1,x:n.x,y:n.y,w:n.w,h:n.h,label:n.label,title:meta.title,sub,subtext:n.subtext||'',fresh:!sub && freshNodeId===id};
+armedText='';
 freshNodeId=null;
 const l=getCardLayout(n);
 inlineEl.style.width=(meta?.presentationMode?480:CARD_TEXT_MAX)+2+'px';
-inlineEl.style.font=`${l.weight} ${l.fontSize}px/${l.row}px ${CARD_FONT}`;
+inlineEl.style.font=sub ? `400 13px/${GRID}px ${CARD_FONT}` : `${l.weight} ${l.fontSize}px/${l.row}px ${CARD_FONT}`;
+inlineEl.setAttribute('aria-label',sub ? '補足' : 'ノードの文字');
 tintInlineEditor(n);
 inlineEl.style.display='block';
 inlineEl.style.opacity='';
 inlineEl.style.pointerEvents='';
-if(!typed) inlineEl.value=inlineEdit.fresh && n.label==='新規案件' ? '' : n.label;
+if(!typed) inlineEl.value=sub ? inlineEdit.subtext : inlineEdit.fresh && n.label==='新規案件' ? '' : n.label;
 sizeInlineEditor();
 revealInlineEditor();
 if(typed) return;
 inlineEl.focus({preventScroll:true});
-inlineEl.select();
+if(sub) inlineEl.setSelectionRange(inlineEl.value.length,inlineEl.value.length);
+else inlineEl.select();
 }
 function tintInlineEditor(n){
 const p=resolvePaint(n);
-inlineEl.style.color=p.ink;
+inlineEl.style.color=inlineEdit?.sub ? p.sub : p.ink;
 inlineEl.style.caretColor=n.tone==='ai' ? p.ink : '';
 }
 // 選んだ箱の背景色を次の色へ。複数なら、主に選んでいる箱に合わせてそろえる
@@ -3137,9 +3178,10 @@ if(seen.has(id)) return;
 seen.add(id);
 const n=nb(id), picked=ids.has(id);
 if(n && picked){
-const label=inlineEdit?.id===id ? inlineEl.value : n.label;
+const writing=inlineEdit?.id===id ? inlineEdit : null;
+const label=writing && !writing.sub ? inlineEl.value : n.label, subtext=writing?.sub ? inlineEl.value : n.subtext;
 lines.push('  '.repeat(depth)+'- '+(oneLine(label)||nodeName(n)));
-if(n.subtext) lines.push('  '.repeat(depth+1)+oneLine(n.subtext));
+if(oneLine(subtext)) lines.push('  '.repeat(depth+1)+oneLine(subtext));
 if(n.table) lines.push('',...tableLines(n),'');
 }
 [...(h.childMap[id]||[])].sort(h.compareIds).forEach(c=>walk(c,picked?depth+1:depth));
@@ -3158,7 +3200,7 @@ const isTextKey=e=>(e.ctrlKey||e.metaKey) && !e.altKey && !e.shiftKey && (e.key|
 const isToneKey=e=>(e.ctrlKey||e.metaKey) && !e.altKey && (e.key||'').toLowerCase()==='b';
 const isGrayKey=e=>(e.ctrlKey||e.metaKey) && !e.altKey && !e.shiftKey && (e.key||'').toLowerCase()==='o';
 function sizeInlineEditor(){
-const row=meta?.presentationMode?36:GRID;
+const row=meta?.presentationMode && !inlineEdit.sub?36:GRID;
 inlineEl.style.height='0';
 inlineEdit.rows=Math.max(1,Math.round(inlineEl.scrollHeight/row));
 inlineEl.style.height=inlineEdit.rows*row+'px';
@@ -3167,7 +3209,9 @@ draw();
 function placeInlineEditor(){
 const n=nb(inlineEdit?.id || (document.activeElement===inlineEl || inlineEl.style.display==='block' ? typingTargetId() : null));
 if(!n) return;
-const p=toW(n.x-n.w/2+NODE_INNER_PAD_X,n.y-n.h/2+NODE_INNER_PAD_X);
+if(!inlineEdit && document.activeElement===inlineEl) armInlineEditor();
+const l=(inlineEdit ? inlineEdit.sub : waitingSubId()===n.id) ? getCardLayout(n) : null;
+const p=toW(n.x-n.w/2+NODE_INNER_PAD_X,n.y-n.h/2+NODE_INNER_PAD_X+(l ? l.rows*l.row : 0));
 inlineEl.style.transform=`translate(${p.x}px,${p.y}px) scale(${vs})`;
 }
 function revealInlineEditor(){ revealNode(inlineEdit.id); }
@@ -3187,6 +3231,7 @@ inlineEdit=null;
 inlineEl.blur();
 inlineEl.style.display='none';
 inlineEl.value='';
+armedText='';
 return e;
 }
 function cancelInlineEditor(){
@@ -3220,7 +3265,9 @@ const n=e && nb(e.id);
 if(!n) return true;
 if(e.fresh && !value){ discardFreshNode(n.id); return true; }
 Object.assign(n,{x:e.x,y:e.y,w:e.w,h:e.h});
-if(value && value!==e.label){
+if(e.sub){
+if(value!==e.subtext){ snapshot(); keepNodeEdge(n,()=>{ n.subtext=value; updateNodeMetrics(n); }); }
+}else if(value && value!==e.label){
 if(!e.fresh) snapshot();
 keepNodeEdge(n,()=>{ n.label=value; updateNodeMetrics(n); });
 if(e.parentOf) clearParentGap(n.id,e.parentOf);
@@ -3232,14 +3279,14 @@ focusCanvasForShortcuts();
 return true;
 }
 inlineEl.addEventListener('input',()=>{
-if(!inlineEdit && !inlineEl.value.trim()){ inlineEl.value=''; return; }
+if(!inlineEdit && !inlineEl.value.trim()){ inlineEl.value=''; armedText=''; return; }
 if(!inlineEdit && !startTyping()) return;
 sizeInlineEditor();
 revealInlineEditor();
-if(getPrimaryTitleNode()?.id===inlineEdit.id) syncTitleWithFirstNodeLabel(inlineEl.value);
+if(!inlineEdit.sub && getPrimaryTitleNode()?.id===inlineEdit.id) syncTitleWithFirstNodeLabel(inlineEl.value);
 });
 inlineEl.addEventListener('paste',e=>{
-if(!inlineEdit) return;
+if(!inlineEdit || inlineEdit.sub) return;
 const raw=e.clipboardData?.getData('text/plain') || '';
 if(raw.split('\n').filter(x=>x.trim()).length<2 || tryParseSubtreeClipboardPayload(raw)) return;
 const value=inlineEl.value.trim();
@@ -4412,8 +4459,8 @@ const tap=nb(id)?.table ? {id,key:e.target.closest('[data-cell]')?.dataset.cell|
 if(tap && cellEdit) e.preventDefault();
 if(tap && mode==='edge'){ showToast('表は線でつなげません','warn'); return; }
 if(tap && tap.key!=='title' && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.button){ e.preventDefault(); window.startCellRange(tap); return; }
-const now = Date.now();
-if (!tap && lastNodeClick.id === id && now - lastNodeClick.time < 500) {
+const now = Date.now(), onSub=!!e.target.closest('.node-sub-hit');
+if (!tap && !onSub && lastNodeClick.id === id && now - lastNodeClick.time < 500) {
 // 既定の動作でキャンバスへフォーカスが移ると、開いた入力欄がすぐ閉じる
 e.preventDefault();
 lastNodeClick={id:null,time:0};
@@ -4469,7 +4516,8 @@ attachTarget:null,
 startMouse:pt,
 startPositions:Object.fromEntries(ids.map(nodeId=>[nodeId,{x:nb(nodeId).x,y:nb(nodeId).y}])),
 moved:false,
-tap
+tap,
+onSub
 };
 });
 NL.addEventListener('mousemove',e=>{
@@ -4694,6 +4742,7 @@ finishedDrag.ids.map(nb).filter(Boolean).forEach(n=>{ n.x+=d.dx; n.y+=d.dy; });
 renderNow();
 }
 }else if(finishedDrag?.tap && !lift && e.type==='mouseup') window.tapTable(finishedDrag.tap);
+else if(finishedDrag && !finishedDrag.moved && !lift && e.type==='mouseup' && !e.button) clickedNode(finishedDrag.primaryId,finishedDrag.onSub);
 }
 sv.addEventListener('contextmenu',e=>e.preventDefault());
 function zoomViewportAt(mx,my,factor){
@@ -8358,6 +8407,7 @@ function stored(){try{const p=JSON.parse(localStorage.getItem(K)||'null');return
 function currentNodes(){
 if(!inlineEdit) return nodes;
 const value=tidyLabel(document.getElementById('inline-editor').value);
+if(inlineEdit.sub) return nodes.map(n=>n.id===inlineEdit.id ? {...n,subtext:value} : n);
 if(!value) return inlineEdit.fresh ? nodes.filter(n=>n.id!==inlineEdit.id) : nodes;
 return nodes.map(n=>n.id===inlineEdit.id ? {...n,label:value} : n);
 }
@@ -9794,7 +9844,7 @@ else{
 const boxes=[...selectedNodeIds].map(nb).filter(Boolean).map(getScreenNodeBounds);
 if(!boxes.length) return;
 if(soleTable() && !oneLine(soleTable().label)) boxes[0].y-=(GRID+6)*vs;
-x=Math.min(...boxes.map(b=>b.x)); top=Math.min(...boxes.map(b=>b.y)); bottom=Math.max(...[...selectedNodeIds].map(nb).filter(Boolean).map(getScreenNodeBounds).map(b=>b.y+b.h));
+x=Math.min(...boxes.map(b=>b.x)); top=Math.min(...boxes.map(b=>b.y)); bottom=Math.max(...[...selectedNodeIds].map(nb).filter(Boolean).map(getScreenNodeBounds).map(b=>b.y+b.h))+(subHintId() ? GRID*vs : 0);
 }
 const h=bar.offsetHeight;
 let y=top-h-8;
