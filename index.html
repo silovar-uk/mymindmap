@@ -9467,6 +9467,19 @@ body.is-copying,body.is-copying *{cursor:copy !important}
 #app #tb .tb-pop button{text-align:left !important;justify-content:flex-start !important;width:100% !important}
 #app #tb .tb-pop .tb-check{display:flex !important;align-items:center;gap:9px;cursor:pointer;width:100% !important}
 #app #tb .tb-check input{width:16px !important;height:16px !important;margin:0 !important;accent-color:var(--c-focus)}
+#app #tb #b-add-table svg{width:20px;height:20px;flex:none;fill:none;stroke:var(--c-focus);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#app #tb>#b-add-table{display:inline-flex !important;align-items:center;gap:6px;margin-right:4px !important;padding:0 12px 0 9px !important;border-color:var(--c-focus) !important;font-weight:700 !important}
+#app #tb .tb-pop #b-add-table svg{display:none}
+#keys-dialog{width:min(760px,calc(100vw - 24px))}
+#keys-dialog .keys{columns:2;column-gap:36px}
+#keys-dialog section{break-inside:avoid;margin:0 0 20px}
+#keys-dialog h3{margin:0 0 4px;font-size:13px;line-height:20px;font-weight:700;color:var(--c-sub)}
+#keys-dialog dl{margin:0}
+#keys-dialog dl div{display:flex;justify-content:space-between;gap:16px;padding:4px 0;border-top:1px solid var(--c-line)}
+#keys-dialog dt{font-weight:700;white-space:nowrap}
+#keys-dialog dd{margin:0;text-align:right}
+#keys-dialog .row{display:flex;justify-content:flex-end}
+@media (max-width:640px){#keys-dialog .keys{columns:1}}
 #tb .tb-pop hr{width:100%;border:0;border-top:1px solid var(--c-line);margin:5px 0}
 #app #tb .png-export-inline{display:flex !important;align-items:center;justify-content:space-between;gap:10px;padding:0 0 4px 10px !important;margin:0 !important;border:0 !important;background:none !important;color:var(--c-ink) !important;font:500 14px var(--font-ui-ja) !important}
 #tb-stash,#b-io-side,#hint,#app #io-wrap>button:not(#b-io-side){display:none !important}
@@ -9671,8 +9684,10 @@ const sep=()=>{ const el=document.createElement('span'); el.className='tb-sep'; 
 const copyText=button('b-copy-text','',()=>copySelectionText());
 copyText.innerHTML='選択中をテキストでコピー<span class="tb-key">Ctrl+E</span>';
 $('b-expand-all').textContent='折りたたみをすべて開く';
+const addTable=button('b-add-table','',()=>window.askTable());
+addTable.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 9.500h18M9 4v16"/></svg>表を追加';
 const items=[
-$('mmm-restore-open'),$('map-title'),sep(),$('b-undo'),$('b-redo'),sep(),$('b-add'),button('b-add-table','表を追加',()=>window.askTable()),$('b-edge'),sep(),$('layout-mode'),$('b-auto'),gap,
+$('mmm-restore-open'),$('map-title'),sep(),$('b-undo'),$('b-redo'),sep(),addTable,$('b-edge'),$('b-auto'),gap,
 button('b-map-log','履歴',()=>window.toggleMapLog()),menu('m-view','表示',[row('show-created-at-toggle'),check('numbers-toggle','番号を表示',viewPrefs.numbers,v=>setViewPref('numbers',v)),row('presentation-toggle'),check('dark-toggle','暗い表示',viewPrefs.theme==='dark',v=>setViewPref('theme',v?'dark':'paper')),'-',button('b-fit-view','全体を見る',()=>fitV()),$('b-expand-all'),$('b-branch-focus'),'-',$('b-color-depth'),$('b-color-branch')]),
 menu('m-out','書き出し・読み込み',[copyText,$('b-png'),$('png-export-inline'),button('b-data','データ（JSON・テキスト）',()=>setIoOpen(!appEl.classList.contains('io-open'))),'-',$('mmm-json-load'),'-',$('mmm-cleanup-open'),$('b-clear')]),
 $('mmm-last-saved-chip'),button('b-save-as','別名保存',()=>askSaveAs()),button('b-new','新規',()=>askNewMap())
@@ -9680,6 +9695,29 @@ $('mmm-last-saved-chip'),button('b-save-as','別名保存',()=>askSaveAs()),butt
 // 「…」の中だけに置くもの
 const tempCheck=check('map-temp','3日編集しなければ自動削除',false,v=>{ window.setMapTemp(v); syncTemp(); });
 const mapItems=[document.createElement('hr'),tempCheck,button('b-delete-map','このマップを削除',()=>window.MmmSaveRestoreLibrary.deleteCurrent())];
+const layoutRow=document.createElement('label');
+layoutRow.className='png-export-inline';
+layoutRow.innerHTML='<span>並べ方</span>';
+const keysButton=button('b-keys','ショートカット',showKeys);
+function showKeys(){
+const mod=/Mac/.test(navigator.platform) ? '⌘' : 'Ctrl';
+const groups=[
+['書く',[['空白をクリックして入力','その場所に箱を作る'],['箱をクリックして入力','補足を書く'],['Enter','書き終える'],['Shift+Enter','箱の中で改行'],['Esc','やめる']]],
+['箱を選んでいるとき',[['Tab','子を追加'],['Enter','同じ階層に追加'],['矢印','となりの箱へ'],['Delete','消す'],['F2','箱の文字を書き直す'],['M+B','色を変える（Shiftで逆順）'],['M+O','灰色にする・戻す'],['M+Shift+C / V','色をコピー・貼り付け'],['M+E','テキストでコピー'],['M+C / V','枝をコピー・貼り付け']]],
+['表',[['Tab・矢印','となりのマスへ'],['Shift+矢印','範囲を選ぶ'],['Enter','マスを書く'],['M+Enter','書き終える']]],
+['全体',[['M+Z','戻す'],['M+Y','やり直す'],['Shift+ドラッグ','囲んで選ぶ'],['M+クリック','選択に追加・解除'],['M+ドラッグ','箱をコピー'],['M+スクロール','拡大・縮小']]]
+];
+const d=document.createElement('dialog');
+d.id='keys-dialog'; d.className='link-dialog';
+d.setAttribute('aria-labelledby','keys-title');
+d.innerHTML='<h2 id="keys-title">ショートカット</h2><div class="keys">'+groups.map(([name,list])=>`<section><h3>${name}</h3><dl>${list.map(([k,v])=>`<div><dt>${k.replace('M+',mod+'+')}</dt><dd>${v}</dd></div>`).join('')}</dl></section>`).join('')+'</div><div class="row"><button type="button">閉じる</button></div>';
+const hold=e=>{ if(d.open) e.stopImmediatePropagation(); }, kinds=['keydown','paste','copy','cut'];
+kinds.forEach(t=>window.addEventListener(t,hold,true));
+d.addEventListener('close',()=>{ kinds.forEach(t=>window.removeEventListener(t,hold,true)); d.remove(); focusCanvasForShortcuts(); });
+d.addEventListener('click',e=>{ if(e.target===d || e.target.closest('button')) d.close(); });
+document.body.append(d);
+d.showModal();
+}
 function syncTemp(){
 const el=tempCheck.firstElementChild;
 el.checked=!!window.isMapTemp?.();
@@ -9700,7 +9738,8 @@ const line=()=>document.createElement('hr');
 more.lastElementChild.replaceChildren(...inMore.slice(0,6).map($),line(),$('b-map-log'),$('m-view'),$('m-out'),line(),$('b-save-as'),$('b-new'),...mapItems);
 }else{
 items.filter(Boolean).forEach(el=>tb.insertBefore(el,more));
-more.lastElementChild.replaceChildren(...mapItems.slice(1));
+layoutRow.append($('layout-mode'));
+more.lastElementChild.replaceChildren($('b-add'),layoutRow,document.createElement('hr'),keysButton,...mapItems);
 }
 }
 placeToolbar();
@@ -11476,7 +11515,7 @@ if(phone.matches) return;
 if(narrow.matches) $('m-out').lastElementChild.append(links,$('b-save-as')); else $('tb').insertBefore($('b-save-as'),$('b-new'));
 // さらに狭ければ、履歴と自動整列を「…」の中へ
 if(tight.matches) $('m-more').lastElementChild.prepend($('b-map-log'),$('b-auto'));
-else{ $('layout-mode').after($('b-auto')); $('tb').insertBefore($('b-map-log'),$('m-view')); }
+else{ $('b-edge').after($('b-auto')); $('tb').insertBefore($('b-map-log'),$('m-view')); }
 };
 place();
 [phone,narrow].forEach(m=>m.addEventListener('change',()=>setTimeout(place)));
