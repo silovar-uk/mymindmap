@@ -1347,7 +1347,7 @@ fitMode:draft.fitMode,favorite:draft.favorite,createdAt:Date.now(),x:pos.x,y:pos
 nodes.push(child);
 edges.push(normalizeEdge({id:'e'+(nid++),from:parentId,to:newId,label:options.edgeLabel||''}));
 setSingleSelection(newId);
-placeBesideParent(child,parentId);
+placeNewNode(child,parentId,lastChildId(parentId,[newId]));
 snapNode(child);
 markFreshNode(child.id);
 return child;
@@ -1378,7 +1378,8 @@ if(parentId){
 edges.push(normalizeEdge({id:'e'+(nid++),from:parentId,to:newId,label:options.edgeLabel||''}));
 }
 setSingleSelection(newId);
-placeBesideParent(sibling,parentId);
+orderAfter(newId,sourceId);
+placeNewNode(sibling,parentId,sourceId);
 snapNode(sibling);
 markFreshNode(sibling.id);
 return sibling;
@@ -2941,7 +2942,8 @@ renderNow();
 return;
 }
 const target=d.attachTarget && nb(d.attachTarget.targetId);
-if(target){
+if(target && d.roots.length>1) attachGroup(d,target.id);
+else if(target){
 d.roots.forEach(id=>{
 const n=nb(id);
 if(reparentNode(id,target.id)) positionNodeSubtreeNearParent(id,target.id,{anchor:{x:n.x,y:n.y}});
@@ -2965,7 +2967,7 @@ NL.querySelectorAll('.node-card').forEach(el=>nodeEls.set(el.dataset.id,el));
 const edgeEls=new Map();
 [...EL.children].forEach(el=>edgeEls.set(el.dataset.eid,el));
 const sourceId=drag.primaryId && ids.has(drag.primaryId) ? drag.primaryId : drag.ids[drag.ids.length-1];
-const blocked=new Set([sourceId,...ids,...getDescendantIds(sourceId),...(drag.originals||[])]);
+const blocked=new Set([sourceId,...ids,...[...ids].flatMap(id=>getDescendantIds(id)),...(drag.originals||[])]);
 quickbar.style.display='none';
 hideTooltip();
 drag.ids.forEach(id=>{ const el=nodeEls.get(id); if(el) NL.appendChild(el); });
@@ -3298,7 +3300,9 @@ if(edges.some(e=>e.from===id) && undoStack.length){ restoreState(JSON.parse(undo
 const parentId=getParentId(id);
 nodes=nodes.filter(n=>n.id!==id);
 edges=edges.filter(e=>e.from!==id && e.to!==id);
-undoStack.pop();
+// 場所を空けるために動かした箱と並び順も戻す
+const before=undoStack.pop();
+if(before) JSON.parse(before).nodes.forEach(o=>{ const n=nb(o.id); if(n) Object.assign(n,{x:o.x,y:o.y,order:o.order}); });
 updateUndoUI();
 clearSelection();
 if(parentId) setSingleSelection(parentId);
@@ -3318,6 +3322,7 @@ if(value!==e.subtext){ snapshot(); keepNodeEdge(n,()=>{ n.subtext=value; updateN
 if(!e.fresh) snapshot();
 keepNodeEdge(n,()=>{ n.label=value; updateNodeMetrics(n); });
 if(e.parentOf) clearParentGap(n.id,e.parentOf);
+else if(e.fresh && roomyId===n.id && columnLayout()) settleBranch(n.id,n.id);
 if(getPrimaryTitleNode()?.id===n.id) syncTitleWithFirstNodeLabel(n.label,{lock:true});
 }
 armCanvasShortcutNode(n.id);
@@ -3671,27 +3676,78 @@ vy+=Math.max(m-t,0)-Math.max(t+h-cw.clientHeight+m,0);
 applyT();
 }
 
-// 子は親の横、兄弟は最後の兄弟の下に置く。重なるときは下へずらす
-function placeBesideParent(n,parentId){
-const parent=nb(parentId);
-const layout=meta.layoutMode||'horizontal';
-if(!parent || layout==='vertical' || layout==='radial') return false;
-updateNodeMetrics(n);
-updateNodeMetrics(parent);
-const siblings=(getHierarchyMaps().childMap[parentId]||[]).map(nb).filter(x=>x && x.id!==n.id);
-siblings.forEach(x=>updateNodeMetrics(x));
-const last=siblings.reduce((a,b)=>!a || b.y>a.y ? b : a,null);
-const left=last ? last.x-last.w/2 : parent.x+parent.w/2+GRID*4;
-let top=last ? last.y+last.h/2+GRID : parent.y-n.h/2;
-top=Math.round(top/GRID)*GRID;
-const others=getVisibleNodes().filter(x=>x.id!==n.id).map(getNodeWorldRect);
-const width=Math.max(n.w,CARD_TEXT_MAX+GRID);
-const hits=()=>others.some(o=>left<o.right && left+width>o.left && top<o.bottom+GRID/2 && top+n.h>o.top-GRID/2);
-let guard=0;
-while(hits() && guard++<400) top+=GRID;
-n.x=left+n.w/2;
-n.y=top+n.h/2;
+// 枝を置いた場所を空ける。動かせない箱に重なるなら自分が下がり、下に並ぶ枝は重なるぶんだけ下へ送る
+function settleBranch(id,refId,{reserve=0,floating=[]}={}){
+const kids=getChildrenMap(), {childMap,roots,parentMap}=getHierarchyMaps();
+const used=new Set();
+const take=top=>{
+const list=[], stack=[top];
+while(stack.length){
+const cur=stack.pop();
+if(used.has(cur) || !nb(cur)) continue;
+used.add(cur); list.push(cur); stack.push(...(kids[cur]||[]));
+}
+return list;
+};
+const own=take(id);
+floating.forEach(take);
+const units=[];
+for(let cur=refId,i=0;cur && i<500;cur=parentMap[cur],i++){
+const p=parentMap[cur], y=nb(cur).y;
+(p ? childMap[p] : roots).forEach(x=>{ if(x!==cur && !used.has(x) && nb(x).y>y) units.push(take(x)); });
+}
+const shown=getVisibleNodes(), shownIds=new Set(shown.map(n=>n.id));
+const rects=list=>list.filter(x=>shownIds.has(x) || x===id).map(x=>{
+const r=getNodeWorldRect(nb(x));
+if(x===id && reserve>r.w){ if(growsLeft(nb(x))) r.left=r.right-reserve; else r.right=r.left+reserve; }
+return r;
+});
+const hits=(rs,walls,dy=0)=>rs.some(r=>walls.some(w=>r.left<w.right && r.right>w.left && r.top+dy<w.bottom+GRID/2 && r.bottom+dy>w.top-GRID/2));
+const drop=(list,rs,walls)=>{
+let dy=0;
+while(hits(rs,walls,dy) && dy<GRID*2000) dy+=GRID;
+list.forEach(x=>{ nb(x).y+=dy; });
+rs.forEach(r=>{ r.top+=dy; r.bottom+=dy; });
+};
+const still=shown.filter(n=>!used.has(n.id)).map(getNodeWorldRect);
+const moved=rects(own);
+drop(own,moved,still);
+units.map(list=>({list,rs:rects(list)})).filter(u=>u.rs.length)
+.sort((a,b)=>Math.min(...a.rs.map(r=>r.top))-Math.min(...b.rs.map(r=>r.top)))
+.forEach(({list,rs})=>{
+if(!hits(rs,moved)){ still.push(...rs); return; }
+drop(list,rs,[...still,...moved]);
+moved.push(...rs);
+});
+}
+const columnLayout=()=>!['vertical','radial'].includes(meta.layoutMode||'horizontal');
+function lastChildId(parentId,except=[]){
+const visible=new Set(getVisibleNodes().map(n=>n.id));
+const list=(getHierarchyMaps().childMap[parentId]||[]).filter(id=>!except.includes(id) && (visible.has(id) || nb(parentId)?.collapsed)).map(nb);
+return list.reduce((a,b)=>!a || b.y>a.y ? b : a,null)?.id||null;
+}
+// aboveId の箱の真下に置く。なければ親の横に置く
+function placeUnder(n,parentId,aboveId,options={}){
+const above=nb(aboveId), parent=nb(parentId);
+if(!columnLayout() || !(above || parent)) return false;
+[n,above,parent].forEach(x=>x && updateNodeMetrics(x));
+const x=above ? (growsLeft(above) ? above.x+above.w/2-n.w/2 : above.x-above.w/2+n.w/2) : parent.x+parent.w/2+GRID*4+n.w/2;
+const top=Math.round((above ? above.y+above.h/2+GRID : parent.y-n.h/2)/GRID)*GRID;
+const dx=x-n.x, dy=top+n.h/2-n.y;
+[n.id,...getDescendantIds(n.id)].forEach(id=>{ nb(id).x+=dx; nb(id).y+=dy; });
+settleBranch(n.id,aboveId||parentId,options);
 return true;
+}
+// 書き終えて背が伸びたときに、もう一度下を空ける箱
+let roomyId=null;
+function placeNewNode(n,parentId,aboveId){
+roomyId=n.id;
+return placeUnder(n,parentId,aboveId,{reserve:CARD_TEXT_MAX+GRID});
+}
+function orderAfter(id,sourceId){
+const ids=getSiblingIds(getParentId(id)).filter(x=>x!==id);
+ids.splice(ids.indexOf(sourceId)+1,0,id);
+ids.forEach((x,i)=>{ nb(x).order=i+1; });
 }
 function isMobilePresentationMode(){
 return !!meta?.presentationMode && !!document.getElementById('app')?.classList.contains('mobile-mode');
@@ -3836,7 +3892,7 @@ const sourceRect=getNodeWorldRect(source);
 const sourceArea=Math.max(1, sourceRect.w*sourceRect.h);
 const sourceCenter={x:source.x,y:source.y};
 let best=null;
-const blockedIds=cached ? null : new Set([sourceId,...draggedIds,...getDescendantIds(sourceId)]);
+const blockedIds=cached ? null : new Set([sourceId,...draggedIds,...draggedIds.flatMap(id=>getDescendantIds(id))]);
 (cached ? cached.targets : getVisibleNodes().filter(n=>!n.table && !blockedIds.has(n.id)).map(n=>({id:n.id,x:n.x,y:n.y,rect:getNodeWorldRect(n)}))).forEach(target=>{
 const targetRect=target.rect;
 const targetArea=Math.max(1, targetRect.w*targetRect.h);
@@ -3854,17 +3910,42 @@ best={sourceId,targetId:target.id,coverage,distance,centerInside};
 });
 return best;
 }
+// つかんだ箱を（複数ならまとめて）target の子にする。選んだ中の親子はそのまま、上から順に子の列の下へ並べる
+function attachGroup(d,targetId){
+const target=nb(targetId), picked=new Set(d.ids), from=d.startPositions;
+const under=id=>{ for(let p=getParentId(id),i=0;p && i<500;p=getParentId(p),i++) if(picked.has(p)) return true; return false; };
+const across=meta.layoutMode==='vertical' ? ['x','y'] : ['y','x'];
+const roots=d.ids.filter(id=>nb(id) && !nb(id).table && !under(id)).sort((a,b)=>from[a][across[0]]-from[b][across[0]] || from[a][across[1]]-from[b][across[1]]);
+if(!target || !roots.length) return 0;
+// 表は子にできないので、元の場所に戻す
+d.ids.map(nb).filter(n=>n?.table).forEach(n=>Object.assign(n,from[n.id]));
+// 選んでいない先の枝も、つかんだ箱と同じだけ動かしておく
+const carried=new Set();
+roots.forEach(id=>{
+const n=nb(id), dx=n.x-from[id].x, dy=n.y-from[id].y;
+getDescendantIds(id).forEach(x=>{ if(picked.has(x) || carried.has(x)) return; carried.add(x); nb(x).x+=dx; nb(x).y+=dy; });
+});
+let above=lastChildId(targetId,roots);
+target.collapsed=false;
+roots.forEach(id=>reparentNode(id,targetId));
+roots.forEach((id,i)=>{ nb(id).order=100000+i; });
+ensureOutlineOrders();
+roots.forEach((id,i)=>{
+const n=nb(id);
+if(placeUnder(n,targetId,above,{floating:roots.slice(i+1)})) above=id;
+else positionNodeSubtreeNearParent(id,targetId,{anchor:{x:n.x,y:n.y}});
+});
+d.attached=roots.length;
+armCanvasShortcutNode(d.primaryId,3600000);
+renderNow();
+return roots.length;
+}
 function maybeAttachDraggedNodesByOverlap(dragState){
 const best=dragState?.attachTarget || getBestOverlapAttachTarget(dragState);
 if(!best) return null;
-const source=nb(best.sourceId);
-const anchor=source ? {x:source.x,y:source.y} : null;
-if(!reparentNode(best.sourceId,best.targetId)) return null;
-positionNodeSubtreeNearParent(best.sourceId,best.targetId,{anchor});
-setSingleSelection(best.sourceId);
-armCanvasShortcutNode(best.sourceId,3600000);
-renderNow();
-return best;
+// 1つだけを今の親に重ねたときは、つながりが変わらないので置いた場所のままにする
+if(dragState.ids.length===1 && getParentId(best.sourceId)===best.targetId) return null;
+return attachGroup(dragState,best.targetId) ? best : null;
 }
 function shortenText(text,max=16){
 const chars=[...(text||'')];
@@ -4968,7 +5049,7 @@ else{ toggleNodeSelection(finishedDrag.primaryId); draw(); }
 const attached=maybeAttachDraggedNodesByOverlap(finishedDrag);
 if(attached){
 const parentLabel=nb(attached.targetId)?.label||'このノード';
-showToast(parentLabel+' の子として接続しました');
+showToast(finishedDrag.attached>1 ? `${finishedDrag.attached}件を ${oneLine(parentLabel)} の子にしました` : parentLabel+' の子として接続しました');
 }else{
 const lead=nb(finishedDrag.primaryId||finishedDrag.ids[0]);
 if(lead && !e.altKey){
@@ -10370,11 +10451,13 @@ b.addEventListener('click',()=>{ setTone(tone); sync(); });
 tones.append(b);
 });
 window.picking=false;
+let grab=null;
 function sync(){
 const busy=window.picking || !touch.matches || !!inlineEdit || !!cellEdit || mode!=='select' || selectedNodeIds.size>0 || !!selectedEdgeId || ep.style.display==='block' || eep.style.display==='block';
 start.hidden=busy || nodes.length<2;
 window.syncTableStart?.(busy);
-layer.hidden=bar.hidden=!window.picking;
+layer.hidden=!window.picking;
+bar.hidden=!window.picking || !!grab?.on;
 if(!window.picking) return;
 const list=[...selectedNodeIds].map(nb).filter(Boolean);
 bar.querySelector('b').textContent=list.length+'件';
@@ -10403,7 +10486,7 @@ if(!window.picking) return;
 window.picking=false; points.clear(); trail=null;
 clearSelection(); renderNow(); sync();
 }
-// ---- 1本指で囲む、軽く触れて足し引き、2本指で紙を動かす ----
+// ---- 1本指で囲む、軽く触れて足し引き、選んだ箱から動かすとつかむ、2本指で紙を動かす ----
 const points=new Map();
 let trail=null, moved=false, many=false, base=[], showTones=true;
 const spot=e=>{ const r=layer.getBoundingClientRect(); return {x:e.clientX-r.left,y:e.clientY-r.top}; };
@@ -10432,15 +10515,20 @@ for(let i=0;i<7;i++) for(let k=0;k<3;k++) if(within(poly,b.x+b.w*(i+.5)/7,b.y+b.
 return c>=21*.4;
 }).map(n=>n.id);
 }
+const boxAt=({x,y},pad=6)=>getVisibleNodes().filter(n=>{ const b=getScreenNodeBounds(n); return x>=b.x-pad && x<=b.x+b.w+pad && y>=b.y-pad && y<=b.y+b.h+pad; }).pop();
 const same=ids=>ids.length===selectedNodeIds.size && ids.every(id=>selectedNodeIds.has(id));
 layer.addEventListener('pointerdown',e=>{
 e.preventDefault();
-if(points.size>=2) return;
+if(points.size>=2 || grab?.on) return;
 try{ layer.setPointerCapture(e.pointerId); }catch(_e){}
 points.set(e.pointerId,spot(e));
-if(points.size===1){ many=moved=false; trail=[spot(e)]; base=[...selectedNodeIds]; return; }
+if(points.size===1){ many=moved=false; trail=[spot(e)]; base=[...selectedNodeIds];
+const box=boxAt(trail[0]);
+grab=box && isSelected(box.id) ? {id:box.id,x:e.clientX,y:e.clientY,on:false} : null;
+return;
+}
 // 2本目の指が触れたら、囲みかけはなかったことにする
-many=true; trail=null; loop.setAttribute('d','');
+many=true; trail=null; grab=null; loop.setAttribute('d','');
 if(!same(base)) choose(base);
 });
 layer.addEventListener('pointermove',e=>{
@@ -10460,6 +10548,11 @@ Object.assign(p,q);
 const last=trail[trail.length-1];
 if(!moved && Math.hypot(q.x-trail[0].x,q.y-trail[0].y)<8) return;
 moved=true;
+if(grab){
+if(!grab.on){ grab.on=true; liftNode(grab.id,e.pointerId,grab.x,grab.y); sync(); }
+moveLift(e);
+return;
+}
 if(Math.hypot(q.x-last.x,q.y-last.y)<3) return;
 trail.push(q);
 const poly=shape();
@@ -10471,9 +10564,11 @@ function lift(e){
 if(!points.delete(e.pointerId)) return;
 if(points.size) return;
 loop.setAttribute('d','');
+const held=grab?.on;
+grab=null;
+if(held){ trail=null; endLift(e); sync(); return; }
 if(!many && !moved && trail && e.type==='pointerup'){
-const {x,y}=trail[0], pad=6;
-const hit=getVisibleNodes().filter(n=>{ const b=getScreenNodeBounds(n); return x>=b.x-pad && x<=b.x+b.w+pad && y>=b.y-pad && y<=b.y+b.h+pad; }).pop();
+const hit=boxAt(trail[0]);
 if(hit) choose(isSelected(hit.id) ? base.filter(id=>id!==hit.id) : [...base,hit.id]);
 }else if(e.type==='pointercancel' && !many && !same(base)) choose(base);
 trail=null;
