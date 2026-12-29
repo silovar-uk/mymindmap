@@ -3140,14 +3140,14 @@ return true;
 }
 inlineEl.addEventListener('compositionstart',()=>{ if(!inlineEdit) startTyping(); });
 inlineReady=true;
-function openInlineEditor(id,{typed=false,sub=false}={}){
+function openInlineEditor(id,{typed=false,sub=false,stay=false}={}){
 if(inlineEdit) commitInlineEditor();
 const n=nb(id);
 if(!n) return;
 if(n.table){ window.openTableCell(id); return; }
 lastNodeClick={id:null,time:0};
 closeEp(); closeEep();
-setSingleSelection(id);
+if(!stay) setSingleSelection(id);
 updateNodeMetrics(n);
 inlineEdit={id,rows:1,x:n.x,y:n.y,w:n.w,h:n.h,label:n.label,title:meta.title,sub,subtext:n.subtext||'',fresh:!sub && freshNodeId===id};
 armedText='';
@@ -3163,7 +3163,7 @@ inlineEl.style.pointerEvents='';
 if(!typed) inlineEl.value=sub ? inlineEdit.subtext : inlineEdit.fresh && n.label==='新規案件' ? '' : n.label;
 sizeInlineEditor();
 revealInlineEditor();
-if(typed) return;
+if(typed || window.openWriteSheet?.()) return;
 inlineEl.focus({preventScroll:true});
 if(sub) inlineEl.setSelectionRange(inlineEl.value.length,inlineEl.value.length);
 else inlineEl.select();
@@ -3309,7 +3309,8 @@ if(parentId) setSingleSelection(parentId);
 renderNow();
 focusCanvasForShortcuts();
 }
-function commitInlineEditor(){
+// stay: 同じ箱の文字と補足を行き来するとき。フォーカスを動かさず、キーボードを出したままにする
+function commitInlineEditor({stay=false}={}){
 const value=tidyLabel(inlineEl.value);
 const e=closeInlineEditor();
 const n=e && nb(e.id);
@@ -3325,6 +3326,7 @@ if(e.parentOf) clearParentGap(n.id,e.parentOf);
 else if(e.fresh && roomyId===n.id && columnLayout()) settleBranch(n.id,n.id);
 if(getPrimaryTitleNode()?.id===n.id) syncTitleWithFirstNodeLabel(n.label,{lock:true});
 }
+if(stay){ renderNow(); return true; }
 armCanvasShortcutNode(n.id);
 renderNow();
 focusCanvasForShortcuts();
@@ -3337,12 +3339,13 @@ sizeInlineEditor();
 revealInlineEditor();
 if(!inlineEdit.sub && getPrimaryTitleNode()?.id===inlineEdit.id) syncTitleWithFirstNodeLabel(inlineEl.value);
 });
-inlineEl.addEventListener('paste',e=>{
+function pasteIntoTitle(e){
 if(!inlineEdit || inlineEdit.sub) return;
+const el=e.currentTarget;
 const raw=e.clipboardData?.getData('text/plain') || '';
 if(raw.split('\n').filter(x=>x.trim()).length<2 || tryParseSubtreeClipboardPayload(raw)) return;
-const value=inlineEl.value.trim();
-const whole=inlineEl.selectionEnd-inlineEl.selectionStart===inlineEl.value.length;
+const value=el.value.trim();
+const whole=el.selectionEnd-el.selectionStart===el.value.length;
 // 文の途中に貼った普通の文章は、これまでどおり1つにつなげる
 if(value && !whole && !raw.split('\n').some(x=>x.trim() && outlineLine(x,new Set()).kind!=='text')){
 e.preventDefault();
@@ -3352,7 +3355,8 @@ return;
 e.preventDefault();
 e.stopPropagation();
 pasteOutline(raw,inlineEdit.id);
-});
+}
+inlineEl.addEventListener('paste',pasteIntoTitle);
 inlineEl.addEventListener('blur',()=>{
 if(inlineEdit) commitInlineEditor();
 else if(writeSpot && document.hasFocus()) hideWriteSpot();
@@ -4739,7 +4743,7 @@ return tryCommitEdgeEdit();
 }
 function flushOpenEditors(target){
 if(cellEdit && !target?.closest?.('#cell-edit') && target?.closest?.('.table-card')?.dataset.id!==cellEdit.id) window.closeTableCell();
-if(inlineEdit && target!==inlineEl) commitInlineEditor();
+if(inlineEdit && target!==inlineEl && !target?.closest?.('#write-sheet')) commitInlineEditor();
 if(ep.style.display==='block' && !ep.contains(target)){
 if(!tryCommitNodeEdit()) return false;
 }
@@ -5673,7 +5677,7 @@ document.addEventListener('paste',e=>{
 if(ep.style.display==='block' || eep.style.display==='block') return;
 const activeEl=focusedField();
 const onCanvas=!/^(INPUT|TEXTAREA|SELECT)$/.test(activeEl?.tagName||'') && !activeEl?.isContentEditable;
-if((onCanvas || (activeEl===inlineEl && !inlineEdit?.sub)) && !e.defaultPrevented && !e.clipboardData?.getData('text/plain').trim() && [...(e.clipboardData?.items||[])].some(x=>x.type.startsWith('image/'))){
+if((onCanvas || ((activeEl===inlineEl || activeEl?.id==='write-title') && !inlineEdit?.sub)) && !e.defaultPrevented && !e.clipboardData?.getData('text/plain').trim() && [...(e.clipboardData?.items||[])].some(x=>x.type.startsWith('image/'))){
 e.preventDefault();
 pasteShapesFromClipboard();
 return;
@@ -6754,6 +6758,7 @@ if(!from || !inlineEdit || Math.hypot(to.clientX-from.x,to.clientY-from.y)>8) re
 keyboardWaiting=false;
 e.preventDefault();
 e.stopPropagation();
+if(window.refocusWriteSheet?.()) return;
 const keep=inlineEdit;
 inlineEdit=null;
 inlineEl.blur();
@@ -10357,7 +10362,12 @@ window.drawMapLog=draw;
 </script>
 <style id="write-bar-style">
 #write-bar{position:fixed;z-index:90;left:0;right:0;top:0;box-sizing:border-box;height:52px;padding:4px 8px;display:flex;gap:4px;background:var(--c-card);border-top:1px solid var(--c-line);border-bottom:1px solid var(--c-line);touch-action:none;-webkit-user-select:none;user-select:none}
-#write-bar[hidden]{display:none}
+#write-bar[hidden],#write-sheet[hidden]{display:none}
+#write-sheet{position:fixed;z-index:89;left:0;right:0;top:0;box-sizing:border-box;padding:4px 12px;background:var(--c-card);border-top:1px solid var(--c-line);box-shadow:0 -2px 8px rgba(60,45,15,.1)}
+#write-sheet textarea{display:block;width:100%;box-sizing:border-box;margin:0;padding:10px 4px;border:0;border-radius:0;background:none;color:var(--c-ink);resize:none;outline:none;font:700 16px/24px var(--font-ui-ja);overscroll-behavior:contain}
+#write-sub{border-top:1px solid var(--c-line) !important;font-weight:400 !important;color:var(--c-sub) !important}
+#write-sheet textarea:focus{box-shadow:inset 3px 0 var(--c-focus);padding-left:12px}
+#write-sheet textarea::placeholder{color:var(--c-sub);opacity:.75}
 #write-bar button{flex:1 1 0;min-width:0;height:43px;padding:0 4px;border:0;border-radius:4px;background:none;color:var(--c-ink);font:500 15px/1 var(--font-ui-ja);white-space:nowrap;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 #write-bar button:active{background:var(--c-hover)}
 #write-bar button[aria-disabled=true]{opacity:.38}
@@ -10384,30 +10394,88 @@ bar.addEventListener('click',e=>{
 const act=e.target.closest('button')?.dataset.act, id=inlineEdit?.id;
 if(!act || !id) return;
 if(act==='close'){ commitInlineEditor(); return; }
-if(!tidyLabel(inlineEl.value)) return;
+if(blank()) return;
 commitInlineEditor();
 if(nb(id)) add[act](id);
 });
 document.body.append(bar);
 const writing=()=>!!inlineEdit && touch.matches;
+const blank=()=>!inlineEdit.sub && !tidyLabel(inlineEl.value);
+// ---- 上の段に箱の文字、下の段に補足を書く。書いた文字は、紙の上の箱にもそのまま出る ----
+const sheet=document.createElement('div');
+sheet.id='write-sheet'; sheet.hidden=true;
+const [titleBox,subBox]=[['write-title','箱の文字','next'],['write-sub','補足','enter']].map(([id,label,key])=>{
+const t=document.createElement('textarea');
+t.id=id; t.rows=1; t.placeholder=label; t.spellcheck=false; t.enterKeyHint=key; t.setAttribute('aria-label',label);
+sheet.append(t);
+return t;
+});
+document.body.append(sheet);
+let moving=false;
+const fit=t=>{ t.style.height='0'; t.style.height=Math.min(t===subBox ? 116 : 68,Math.max(44,t.scrollHeight))+'px'; };
+const current=()=>inlineEdit?.sub ? subBox : titleBox;
+function placeSheet(){ if(!sheet.hidden) sheet.style.transform=`translateY(${Math.round(view.offsetTop+view.height-HEIGHT-sheet.offsetHeight)}px)`; }
+window.openWriteSheet=()=>{
+if(!writing()) return false;
+const n=nb(inlineEdit.id), other=inlineEdit.sub ? titleBox : subBox;
+sheet.hidden=false;
+subBox.hidden=!!meta?.presentationMode;
+current().value=inlineEl.value;
+other.value=inlineEdit.sub ? n.label : n.subtext||'';
+fit(titleBox); fit(subBox); placeSheet();
+if(moving) return true;
+current().focus({preventScroll:true});
+if(!inlineEdit.sub) titleBox.select();
+revealInlineEditor();
+return true;
+};
+// ページを開いた直後の最初のタップで、キーボードを出し直す
+window.refocusWriteSheet=()=>{
+if(sheet.hidden) return false;
+moving=true; current().blur(); moving=false;
+current().focus({preventScroll:true}); current().select();
+return true;
+};
+function moveTo(sub){
+if(!inlineEdit || inlineEdit.sub===sub) return true;
+if(blank()) return false;
+const id=inlineEdit.id;
+moving=true;
+try{ commitInlineEditor({stay:true}); openInlineEditor(id,{sub,stay:true}); }finally{ moving=false; }
+sync(); revealInlineEditor();
+return true;
+}
+[titleBox,subBox].forEach(t=>{
+t.addEventListener('focus',()=>{ if(!moving && !moveTo(t===subBox)) titleBox.focus({preventScroll:true}); });
+t.addEventListener('input',()=>{ if(!inlineEdit) return; inlineEl.value=t.value; fit(t); placeSheet(); inlineEl.dispatchEvent(new Event('input')); });
+t.addEventListener('blur',()=>{ if(!moving) setTimeout(()=>{ if(!sheet.hidden && inlineEdit && !sheet.contains(document.activeElement)) commitInlineEditor(); }); });
+t.addEventListener('keydown',e=>{ e.stopPropagation(); if(e.key==='Escape' && !e.isComposing){ e.preventDefault(); cancelInlineEditor(); } });
+});
+titleBox.addEventListener('paste',pasteIntoTitle);
+['pointerdown','mousedown','touchstart','click'].forEach(t=>sheet.addEventListener(t,e=>e.stopPropagation(),{passive:true}));
+// 上の段の改行は、下の段へ進む。変換の確定では進まない
+titleBox.addEventListener('beforeinput',e=>{ if(e.inputType==='insertLineBreak' && !e.isComposing){ e.preventDefault(); if(!subBox.hidden) subBox.focus({preventScroll:true}); else commitInlineEditor(); } });
+// 紙の上の文字を押しても、書いている段から抜けない
+inlineEl.addEventListener('mousedown',e=>{ if(!sheet.hidden) e.preventDefault(); });
 function sync(){
 const on=writing();
 bar.hidden=!on;
 document.body.classList.toggle('writing-by-touch',on);
 if(!on) return;
 bar.style.transform=`translateY(${Math.round(view.offsetTop+view.height-HEIGHT)}px)`;
-const empty=!tidyLabel(inlineEl.value);
+placeSheet();
+const empty=blank();
 [...bar.children].forEach(b=>{ if(b.dataset.act!=='close') b.setAttribute('aria-disabled',String(empty)); });
 }
 // キーボードとボタンに隠れない範囲（紙の上の座標）
 window.writingArea=()=>{
 if(!writing()) return null;
 const top=cw.getBoundingClientRect().top;
-return {top:Math.max(0,view.offsetTop-top),bottom:Math.min(cw.clientHeight,view.offsetTop+view.height-HEIGHT-top)};
+return {top:Math.max(0,view.offsetTop-top),bottom:Math.min(cw.clientHeight,view.offsetTop+view.height-HEIGHT-sheet.offsetHeight-top)};
 };
 const open=openInlineEditor, close=closeInlineEditor;
 openInlineEditor=function(){ const r=open.apply(this,arguments); sync(); return r; };
-closeInlineEditor=function(){ const r=close.apply(this,arguments); sync(); return r; };
+closeInlineEditor=function(){ const r=close.apply(this,arguments); if(!moving){ sheet.hidden=true; sync(); } return r; };
 inlineEl.addEventListener('input',sync);
 view.addEventListener('scroll',sync);
 view.addEventListener('resize',()=>{ sync(); if(writing()) revealInlineEditor(); });
