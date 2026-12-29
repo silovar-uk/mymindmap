@@ -4842,6 +4842,8 @@ onSub
 };
 });
 NL.addEventListener('mousemove',e=>{
+// 指で押したあとにも届くが、すぐ消えて読めないので出さない
+if(lastPointerType==='touch') return;
 const g=e.target.closest('[data-id]');
 if(!g) { hideTooltip(); return; }
 const n=nb(g.dataset.id);
@@ -5141,8 +5143,8 @@ cm.style.display='none';
 hideTooltip();
 hideWriteSpot();
 }
-// ---- 箱を長押しするとつかめる。そのまま動かし、別の箱に重ねて離すと子になる ----
-const LIFT_DELAY=380;
+// ---- 選んである箱は、指を動かすとすぐつかめる。ほかの箱は少し押さえるとつかめる。そのまま動かし、別の箱に重ねて離すと子になる ----
+const LIFT_DELAY=200;
 let liftTimer=null;
 let lift=null;
 let liftEnded=false;
@@ -5181,7 +5183,7 @@ function moveLift(e){
 lift.x=e.clientX;
 lift.y=e.clientY;
 if(!lift.moved){
-if(Math.hypot(lift.x-lift.startX,lift.y-lift.startY)<TOUCH_SLOP) return;
+if(Math.hypot(lift.x-lift.startX,lift.y-lift.startY)<3) return;
 lift.moved=true;
 lift.frame=requestAnimationFrame(panAtEdge);
 }
@@ -5235,7 +5237,7 @@ if(touchPoints.size===1 && touchPoints.has(e.pointerId) && !touchPan.moved) lift
 // 滑っている間に触れたら止めるだけにして、箱を選ばない
 if(stopGlide()) e.preventDefault();
 touchPoints.set(e.pointerId,{x:e.clientX,y:e.clientY});
-if(touchPoints.size===1) touchPan={startX:e.clientX,startY:e.clientY,moved:false,trail:[]};
+if(touchPoints.size===1) touchPan={startX:e.clientX,startY:e.clientY,moved:false,trail:[],grab:card && !inlineEdit && isSelected(card.dataset.id) && !nb(card.dataset.id)?.table ? card.dataset.id : null};
 else{ beginTouchMove(); touchPan.trail=[]; }
 });
 window.addEventListener('pointermove',e=>{
@@ -5255,6 +5257,11 @@ return;
 }
 if(!touchPan.moved){
 if(Math.hypot(e.clientX-touchPan.startX,e.clientY-touchPan.startY)<TOUCH_SLOP) return;
+if(touchPan.grab){
+clearTimeout(liftTimer);
+liftNode(touchPan.grab,e.pointerId,touchPan.startX,touchPan.startY);
+if(lift){ moveLift(e); return; }
+}
 beginTouchMove();
 }
 moveViewportBy(e.clientX-point.x,e.clientY-point.y);
@@ -10052,7 +10059,7 @@ tb.addEventListener('keydown',e=>{ const d=e.target.closest('details[open]'); if
 $('b-edge').addEventListener('click',e=>{ if(mode==='edge'){ e.stopImmediatePropagation(); sm('select'); } },true);
 // 選択中の操作
 const bar=$('quickbar');
-[['qb-cell-tone','色'],['qb-cell-grid','行・列'],['qb-detail','詳細'],['qb-sibling','同じ階層に追加'],['qb-reverse','向きを反転'],['qb-branch-text','枝をテキストに']].forEach(([id,label])=>{
+[['qb-cell-tone','色'],['qb-cell-grid','行・列'],['qb-detail','URL・線の色'],['qb-sibling','同じ階層に追加'],['qb-reverse','向きを反転'],['qb-branch-text','枝をテキストに']].forEach(([id,label])=>{
 const b=document.createElement('button');
 b.type='button'; b.id=id; b.textContent=label;
 b.addEventListener('click',()=>runQuickbarAction(b.dataset.action));
@@ -10171,7 +10178,7 @@ if(selectedNodeIds.size>1) return [{id:'qb-stack-right',label:'縦に整列',act
 const n=activeNodeId && nb(activeNodeId);
 if(!n) return [];
 if(n.table) return [{id:'qb-edit',label:'書く',action:'edit'},{id:'qb-cell-tone',label:'色',action:'cell-tone'},{id:'qb-cell-grid',label:'行・列',action:'cell-grid'},{id:'qb-delete',label:'表を消す',action:'delete',tone:'danger'}];
-return [{id:'qb-edit',label:'書く',action:'edit'},{id:'qb-child',label:'子を追加',action:'add-child'},{id:'qb-sibling',label:'同じ階層に追加',action:'add-sibling'},{id:'qb-connect',label:'つなぐ',action:'connect'},getNodeRelatedUrl(n)&&{id:'qb-link',label:'リンク',action:'open-related-url'},phone.matches&&getDescendantIds(n.id).length>0&&{id:'qb-branch-text',label:'枝をテキストに',action:'branch-text'},{id:'qb-detail',label:'詳細',action:'edit-detail'},{id:'qb-delete',label:'消す',action:'delete',tone:'danger'}].filter(Boolean);
+return [{id:'qb-edit',label:'書く',action:'edit'},{id:'qb-child',label:'子を追加',action:'add-child'},{id:'qb-sibling',label:'同じ階層に追加',action:'add-sibling'},{id:'qb-connect',label:'つなぐ',action:'connect'},getNodeRelatedUrl(n)&&{id:'qb-link',label:'リンク',action:'open-related-url'},phone.matches&&getDescendantIds(n.id).length>0&&{id:'qb-branch-text',label:'枝をテキストに',action:'branch-text'},{id:'qb-detail',label:'URL・線の色',action:'edit-detail'},{id:'qb-delete',label:'消す',action:'delete',tone:'danger'}].filter(Boolean);
 };
 // 書き続けている間は出さず、ポインターで選んだときに出す
 let byPointer=true;
