@@ -12162,6 +12162,8 @@ if(document.readyState==='loading') document.addEventListener('DOMContentLoaded'
 })();
 </script>
 <style id="motion-style">
+#RL rect{fill:none;stroke:var(--c-focus);stroke-width:3.5px}
+#sv.ring-moving .node-ring{opacity:0}
 /* 明るい・暗い表示の切り替えと、一覧から開くとき */
 ::view-transition-group(root),::view-transition-image-pair(root){isolation:auto}
 html.ink-spread::view-transition-old(root),html.ink-spread::view-transition-new(root){animation:none;mix-blend-mode:normal}
@@ -12265,6 +12267,8 @@ frame=busy || ghosts.length ? requestAnimationFrame(step) : 0;
 function advance(dt){
 let busy=false;
 for(const [id,c] of cards){
+if(c.wait>0 && !held(id)){ c.wait-=dt; busy=true; continue; }
+const size=c.gs||1;
 let lean=0;
 if(held(id)){
 const vx=(c.tx-c.x)/dt;
@@ -12276,9 +12280,9 @@ lean=nb(id)?.table ? 0 : clamp(c.vx*.0035,-5,5);
 c.vx+=((c.tx-c.x)*300-c.vx*28)*dt; c.vy+=((c.ty-c.y)*300-c.vy*28)*dt;
 c.x+=c.vx*dt; c.y+=c.vy*dt;
 }
-c.vs+=((1-c.s)*340-c.vs*24)*dt; c.s+=c.vs*dt;
+c.vs+=((size-c.s)*340-c.vs*24)*dt; c.s+=c.vs*dt;
 c.vr+=((lean-c.r)*220-c.vr*16)*dt; c.r+=c.vr*dt;
-if(Math.abs(c.tx-c.x)+Math.abs(c.ty-c.y)>.05 || Math.abs(c.vx)+Math.abs(c.vy)>1 || Math.abs(1-c.s)>.002 || Math.abs(c.r)>.02 || Math.abs(c.vr)>.2) busy=true;
+if(Math.abs(c.tx-c.x)+Math.abs(c.ty-c.y)>.05 || Math.abs(c.vx)+Math.abs(c.vy)>1 || Math.abs(size-c.s)>.002 || Math.abs(c.r)>.02 || Math.abs(c.vr)>.2) busy=true;
 }
 for(const r of ropes.values()){
 const a=cards.get(r.from), b=cards.get(r.to);
@@ -12297,7 +12301,7 @@ function paint(final=false){
 for(const el of NL.children){
 const c=cards.get(el.dataset.id);
 if(!c) continue;
-if(final) Object.assign(c,{x:c.tx,y:c.ty,s:1,r:0,vx:0,vy:0,vs:0,vr:0});
+if(final) Object.assign(c,{x:c.tx,y:c.ty,s:c.gs||1,r:0,vx:0,vy:0,vs:0,vr:0});
 const turn=Math.abs(c.r)>.02 ? ` rotate(${c.r.toFixed(2)})` : '', size=Math.abs(1-c.s)>.002 ? ` scale(${Math.max(.05,c.s).toFixed(3)})` : '';
 el.setAttribute('transform',`translate(${c.x},${c.y})${turn}${size}`);
 }
@@ -12344,6 +12348,108 @@ const out=applyBefore.apply(this,arguments);
 ghostLayer.setAttribute('transform',NL.getAttribute('transform'));
 return out;
 };
+
+// ---- 操作の結果が目で追えるようにする、細かい動き ----
+{
+const out=t=>1-(1-t)**3;
+const fx=new Map(); let playing=0;
+function play(key,time,step,end){ fx.set(key,{at:performance.now(),time,step,end}); if(!playing) playing=requestAnimationFrame(tick); }
+function tick(now){
+for(const [k,f] of fx){ const t=clamp((now-f.at)/f.time,0,1); f.step(t); if(t>=1){ fx.delete(k); f.end?.(); } }
+playing=fx.size ? requestAnimationFrame(tick) : 0;
+}
+const card=id=>NL.querySelector(`[data-id="${CSS.escape(id)}"].node-card`), edge=id=>EL.querySelector(`[data-eid="${CSS.escape(id)}"]`);
+// 選択枠は、次の箱へ滑って移る
+const RL=svgEl('g',{id:'RL','pointer-events':'none'}); sv.append(RL);
+const ring=svgEl('rect',{rx:8,'vector-effect':'non-scaling-stroke',visibility:'hidden'},RL);
+let rung=null, ringNow=null, wave=false, known=null, tones=new Map(), mapId=null, target=null;
+const area=id=>{ const c=cards.get(id); return c && {x:c.tx-c.w/2-5,y:c.ty-c.h/2-5,width:c.w+10,height:c.h+10}; };
+const stopRing=()=>{ fx.delete('ring'); ring.setAttribute('visibility','hidden'); sv.classList.remove('ring-moving'); ringNow=null; };
+function moveRing(from,id){
+sv.classList.add('ring-moving'); ring.setAttribute('visibility','visible');
+const step=t=>{ const b=area(id); if(!b) return; ringNow={}; for(const k in b){ ringNow[k]=from[k]+(b[k]-from[k])*out(t); ring.setAttribute(k,ringNow[k]); } };
+step(0); play('ring',190,step,stopRing);
+}
+const drawWas=draw;
+draw=function(){
+const r=drawWas.apply(this,arguments);
+if(exportRendering) return r;
+const map=window.currentMapEntryId?.()||'', same=map===mapId; mapId=map;
+const id=selectedNodeIds.size===1 && !drag?.moved ? [...selectedNodeIds][0] : null;
+if(id!==rung?.id){
+if(id && rung && same && !still.matches && cards.has(id)) moveRing(ringNow||rung.area,id); else stopRing();
+}
+rung=id && cards.has(id) ? {id,area:area(id)} : null;
+// 新しい線は、親から伸びる
+const ids=new Set([...EL.children].map(e=>e.dataset.eid));
+if(known && same && !still.matches) for(const e of ids) if(!known.has(e)) play('grow'+e,300,t=>{ const p=edge(e)?.querySelector('.edge-path'); if(p){ p.setAttribute('pathLength',1); p.setAttribute('stroke-dasharray','1 1'); p.setAttribute('stroke-dashoffset',1-out(t)); } },()=>{ const p=edge(e)?.querySelector('.edge-path'); if(p) ['pathLength','stroke-dasharray','stroke-dashoffset'].forEach(a=>p.removeAttribute(a)); });
+known=ids;
+// 色は、左から塗り替わる
+const next=new Map(getVisibleNodes().filter(n=>!n.table).map(n=>[n.id,{tone:n.tone,paint:resolvePaint(n)}]));
+if(same && !still.matches) next.forEach((v,k)=>{
+const old=tones.get(k); if(!old || old.tone===v.tone) return;
+play('paint'+k,340,t=>{
+const g=card(k), base=g?.querySelector('.node-base'), n=nb(k); if(!base) return;
+let o=g.querySelector('.old-tone'); if(!o){ o=svgEl('rect',{class:'old-tone',rx:3,fill:old.paint.fill,'pointer-events':'none'}); base.after(o); }
+const x=+base.getAttribute('x'), w=+base.getAttribute('width'), k2=out(t);
+o.setAttribute('x',x+w*k2); o.setAttribute('width',w*(1-k2)); o.setAttribute('y',base.getAttribute('y')); o.setAttribute('height',base.getAttribute('height'));
+},()=>card(k)?.querySelector('.old-tone')?.remove());
+});
+tones=next;
+fx.forEach(f=>f.step(clamp((performance.now()-f.at)/f.time,0,1)));
+// 整列は、根元から階層の順に動き出す
+if(wave){ wave=false; if(!still.matches){ for(const [k,c] of cards) if(Math.abs(c.tx-c.x)+Math.abs(c.ty-c.y)>1) c.wait=getNodeDepth(k)*.07; wake(); } }
+// 重ねている相手は少しふくらみ、切れる元の線は薄くなる
+const t2=!still.matches && drag?.moved ? drag.attachTarget?.targetId||null : null;
+if(t2!==target){
+if(cards.has(target)) cards.get(target).gs=1;
+target=t2;
+if(target && cards.has(target)){ cards.get(target).gs=1.09; if(lift) navigator.vibrate?.(8); }
+wake();
+}
+if(drag?.moved) for(const el of EL.children){ const e=eb(el.dataset.eid); el.setAttribute('opacity',target && drag.ids.includes(e?.to) && !drag.ids.includes(e.from) && e.from!==target ? .22 : 1); }
+return r;
+};
+const autoWas=applyAutoLayout;
+applyAutoLayout=function(){ wave=true; setTimeout(()=>{ wave=false; }); return autoWas.apply(this,arguments); };
+// 書き終えた箱は、紙に置かれるように沈む
+const commitWas=commitInlineEditor;
+commitInlineEditor=function(){
+const id=inlineEdit?.id, was=inlineEdit && (inlineEdit.sub?inlineEdit.subtext:inlineEdit.label), sub=inlineEdit?.sub, r=commitWas.apply(this,arguments);
+const n=id && nb(id), c=n && cards.get(id);
+if(c && !still.matches && (sub?n.subtext:n.label)!==was){ c.s=1.12; c.vs=0; wake(); }
+return r;
+};
+// 全体表示の行き来：先に行き先を決め、紙だけを滑らせて見せる
+let glide=0;
+const layers=[NL,EL,ghostLayer,RL];
+const applyWas=applyT;
+applyT=function(){ cancelAnimationFrame(glide); glide=0; const r=applyWas.apply(this,arguments); RL.setAttribute('transform',NL.getAttribute('transform')); return r; };
+function glideFrom(from){
+const to={vx,vy,vs}, W=sv.clientWidth, H=sv.clientHeight, mid=v=>({x:(W/2-v.vx)/v.vs,y:(H/2-v.vy)/v.vs}), a=mid(from), b=mid(to), at=performance.now();
+const run=now=>{
+const q=clamp((now-at)/420,0,1), t=1-(1-q)**4, s=from.vs*(to.vs/from.vs)**t, k=Math.abs(to.vs/from.vs-1)<.01 ? t : (1/s-1/from.vs)/(1/to.vs-1/from.vs);
+const x=W/2-(a.x+(b.x-a.x)*k)*s, y=H/2-(a.y+(b.y-a.y)*k)*s;
+layers.forEach(g=>g.setAttribute('transform',`translate(${x},${y}) scale(${s})`));
+const keep=[vx,vy,vs]; [vx,vy,vs]=[x,y,s]; updateGrid(); [vx,vy,vs]=keep;
+if(q<1) glide=requestAnimationFrame(run); else{ glide=0; applyT(); syncViewportUi(); }
+};
+run(at);
+}
+let was=null;
+document.addEventListener('click',e=>{ was=!still.matches && e.target.closest?.('#fit-view,#b-fit-view') ? {vx,vy,vs} : null; },true);
+document.addEventListener('click',()=>{ if(was) glideFrom(was); was=null; });
+// 線の上をマウスで素早く横切ると、弦のように震える
+let ptr=null;
+sv.addEventListener('pointermove',e=>{
+if(e.pointerType!=='mouse' || drag || marquee || !!still.matches){ ptr=null; return; }
+const p=ptr; ptr={x:e.clientX,y:e.clientY,t:e.timeStamp,id:e.target.closest?.('[data-eid]')?.dataset.eid};
+if(e.buttons || !p || !ptr.id || ptr.id===p.id) return;
+const r=ropes.get(ptr.id), dt=Math.max(4,ptr.t-p.t), x=(ptr.x-p.x)/dt, y=(ptr.y-p.y)/dt, v=Math.hypot(x,y);
+if(!r || v<.35) return;
+const kick=Math.min(170,70+v*45)/v; r.vx+=x*kick; r.vy+=y*kick; wake();
+});
+}
 
 // ---- 明るい・暗い表示は、押した所からインクがにじむように入れ替える ----
 let press={x:innerWidth/2,y:0};
