@@ -3271,7 +3271,8 @@ const m=24, seen=window.writingArea?.()||{top:0,bottom:cw.clientHeight};
 if(b.x+b.w>cw.clientWidth-m) vx-=Math.min(b.x+b.w-cw.clientWidth+m,Math.max(0,b.x-m));
 if(b.x<m) vx+=m-b.x;
 if(b.y+b.h>seen.bottom-m) vy-=b.y+b.h-seen.bottom+m;
-if(b.y<seen.top+m) vy+=seen.top+m-b.y;
+// 高すぎて収まらない箱は、補足を書いている間は下の端を見せる
+if(b.y<seen.top+m && !(inlineEdit?.sub && b.h>seen.bottom-seen.top-m*2)) vy+=seen.top+m-b.y;
 applyT();
 }
 function closeInlineEditor(){
@@ -10368,14 +10369,19 @@ window.drawMapLog=draw;
 })();
 </script>
 <style id="write-bar-style">
-#write-bar{position:fixed;z-index:90;left:0;right:0;top:0;box-sizing:border-box;height:52px;padding:4px 8px;display:flex;gap:4px;background:var(--c-card);border-top:1px solid var(--c-line);border-bottom:1px solid var(--c-line);touch-action:none;-webkit-user-select:none;user-select:none}
+#write-bar,#write-sheet{--write-glass:color-mix(in srgb,var(--c-card) 68%,transparent)}
+#write-bar{position:fixed;z-index:90;left:0;right:0;top:0;box-sizing:border-box;height:46px;padding:0 8px;display:flex;gap:4px;background:var(--write-glass);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);border-top:1px solid var(--c-line);border-bottom:1px solid var(--c-line);touch-action:none;-webkit-user-select:none;user-select:none}
 #write-bar[hidden],#write-sheet[hidden]{display:none}
-#write-sheet{position:fixed;z-index:89;left:0;right:0;top:0;box-sizing:border-box;padding:4px 12px;background:var(--c-card);border-top:1px solid var(--c-line);box-shadow:0 -2px 8px rgba(60,45,15,.1)}
-#write-sheet textarea{display:block;width:100%;box-sizing:border-box;margin:0;padding:10px 4px;border:0;border-radius:0;background:none;color:var(--c-ink);resize:none;outline:none;font:700 16px/24px var(--font-ui-ja);overscroll-behavior:contain}
-#write-sub{border-top:1px solid var(--c-line) !important;font-weight:400 !important;color:var(--c-sub) !important}
-#write-sheet textarea:focus{box-shadow:inset 3px 0 var(--c-focus);padding-left:12px}
+#write-sheet{position:fixed;z-index:89;left:8px;right:8px;top:0;box-sizing:content-box;overflow:hidden;background:var(--write-glass);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);border:1px solid var(--c-line);border-radius:8px;box-shadow:0 2px 8px rgba(60,45,15,.1)}
+/* 16pxより小さい入力欄はiPhoneが画面を拡大するので、16pxのまま縮めて見せる */
+#write-rows{width:calc(100% / .8125);transform:scale(.8125);transform-origin:0 0}
+#write-sheet textarea{display:block;width:100%;box-sizing:border-box;margin:0;padding:8px 14px;border:0;border-radius:0;background:none;color:var(--c-ink);resize:none;outline:none;font:700 16px/24px var(--font-ui-ja);overscroll-behavior:contain}
+#write-sheet textarea[hidden]{display:none}
+#write-sub{border-top:1px solid var(--c-line) !important;font-weight:400 !important}
+#write-sheet textarea.on{box-shadow:inset 4px 0 var(--c-focus)}
+#write-sheet textarea:not(.on){overflow:hidden;clip-path:inset(0 0 7px)}
 #write-sheet textarea::placeholder{color:var(--c-sub);opacity:.75}
-#write-bar button{flex:1 1 0;min-width:0;height:43px;padding:0 4px;border:0;border-radius:4px;background:none;color:var(--c-ink);font:500 15px/1 var(--font-ui-ja);white-space:nowrap;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+#write-bar button{flex:1 1 0;min-width:0;height:43px;padding:0 4px;border:0;border-radius:4px;background:none;color:var(--c-ink);font:500 13px/1 var(--font-ui-ja);white-space:nowrap;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 #write-bar button:active{background:var(--c-hover)}
 #write-bar button[aria-disabled=true]{opacity:.38}
 #write-bar button:last-child{color:var(--c-sub)}
@@ -10384,7 +10390,7 @@ body.writing-by-touch #cw #quickbar{visibility:hidden !important}
 <script id="write-bar-ui">
 (function(){
 'use strict';
-const touch=matchMedia('(pointer:coarse)'), view=window.visualViewport, HEIGHT=52;
+const touch=matchMedia('(pointer:coarse)'), view=window.visualViewport, HEIGHT=46, GAP=6, SCALE=.8125;
 if(!view) return;
 const bar=document.createElement('div');
 bar.id='write-bar'; bar.hidden=true;
@@ -10411,17 +10417,30 @@ const blank=()=>!inlineEdit.sub && !tidyLabel(inlineEl.value);
 // ---- 上の段に箱の文字、下の段に補足を書く。書いた文字は、紙の上の箱にもそのまま出る ----
 const sheet=document.createElement('div');
 sheet.id='write-sheet'; sheet.hidden=true;
+const rows=document.createElement('div');
+rows.id='write-rows'; sheet.append(rows);
 const [titleBox,subBox]=[['write-title','箱の文字','next'],['write-sub','補足','enter']].map(([id,label,key])=>{
 const t=document.createElement('textarea');
 t.id=id; t.rows=1; t.placeholder=label; t.spellcheck=false; t.enterKeyHint=key; t.setAttribute('aria-label',label);
-sheet.append(t);
+rows.append(t);
 return t;
 });
 document.body.append(sheet);
 let moving=false;
-const fit=t=>{ t.style.height='0'; t.style.height=Math.min(t===subBox ? 116 : 68,Math.max(44,t.scrollHeight))+'px'; };
 const current=()=>inlineEdit?.sub ? subBox : titleBox;
-function placeSheet(){ if(!sheet.hidden) sheet.style.transform=`translateY(${Math.round(view.offsetTop+view.height-HEIGHT-sheet.offsetHeight)}px)`; }
+// 書いている段だけ広げ、もう片方は1行に畳んで、マップの見える範囲を残す
+const fit=t=>{
+const on=t===current();
+t.classList.toggle('on',on);
+if(!on) t.scrollTop=0;
+t.style.height='0';
+t.style.height=(on ? Math.min(t===subBox ? 112 : 64,Math.max(40,t.scrollHeight)) : 40)+'px';
+};
+function placeSheet(){
+if(sheet.hidden) return;
+sheet.style.height=Math.ceil(rows.offsetHeight*SCALE)+'px';
+sheet.style.transform=`translateY(${Math.round(view.offsetTop+view.height-HEIGHT-GAP-sheet.offsetHeight)}px)`;
+}
 window.openWriteSheet=()=>{
 if(!writing()) return false;
 const n=nb(inlineEdit.id), other=inlineEdit.sub ? titleBox : subBox;
@@ -10478,7 +10497,7 @@ const empty=blank();
 window.writingArea=()=>{
 if(!writing()) return null;
 const top=cw.getBoundingClientRect().top;
-return {top:Math.max(0,view.offsetTop-top),bottom:Math.min(cw.clientHeight,view.offsetTop+view.height-HEIGHT-sheet.offsetHeight-top)};
+return {top:Math.max(0,view.offsetTop-top),bottom:Math.min(cw.clientHeight,view.offsetTop+view.height-HEIGHT-GAP-sheet.offsetHeight-top)};
 };
 const open=openInlineEditor, close=closeInlineEditor;
 openInlineEditor=function(){ const r=open.apply(this,arguments); sync(); return r; };
