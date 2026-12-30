@@ -10370,10 +10370,10 @@ window.drawMapLog=draw;
 })();
 </script>
 <style id="write-bar-style">
-#write-bar,#write-sheet{--write-glass:color-mix(in srgb,var(--c-card) 68%,transparent)}
-#write-bar{position:fixed;z-index:90;left:0;right:0;top:0;box-sizing:border-box;height:46px;padding:0 8px;display:flex;gap:4px;background:var(--write-glass);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);border-top:1px solid var(--c-line);border-bottom:1px solid var(--c-line);touch-action:none;-webkit-user-select:none;user-select:none}
+#write-bar,#write-sheet{--write-glass:color-mix(in srgb,var(--c-card) 86%,transparent)}
+#write-bar{position:fixed;z-index:90;left:0;right:0;top:0;box-sizing:border-box;height:46px;padding:0 8px;display:flex;gap:4px;background:var(--write-glass);border-top:1px solid var(--c-line);border-bottom:1px solid var(--c-line);touch-action:none;-webkit-user-select:none;user-select:none}
 #write-bar[hidden],#write-sheet[hidden]{display:none}
-#write-sheet{position:fixed;z-index:89;left:8px;right:8px;top:0;box-sizing:content-box;overflow:hidden;background:var(--write-glass);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);border:1px solid var(--c-line);border-radius:8px;box-shadow:0 2px 8px rgba(60,45,15,.1)}
+#write-sheet{position:fixed;z-index:89;left:8px;right:8px;top:0;box-sizing:content-box;overflow:hidden;background:var(--write-glass);border:1px solid var(--c-line);border-radius:8px;box-shadow:0 2px 8px rgba(60,45,15,.1)}
 /* 16pxより小さい入力欄はiPhoneが画面を拡大するので、16pxのまま縮めて見せる */
 #write-rows{width:calc(100% / .8125);transform:scale(.8125);transform-origin:0 0}
 #write-sheet textarea{display:block;width:100%;box-sizing:border-box;margin:0;padding:8px 14px;border:0;border-radius:0;background:none;color:var(--c-ink);resize:none;outline:none;font:700 16px/24px var(--font-ui-ja);overscroll-behavior:contain}
@@ -12162,6 +12162,8 @@ if(document.readyState==='loading') document.addEventListener('DOMContentLoaded'
 })();
 </script>
 <style id="motion-style">
+/* 紙が動いている間、下のメニューまで描き直されてちらつかないように、描画の層を分ける */
+#sv,#cw #quickbar,#corner-tools,#fit-view{will-change:transform}
 #RL rect{fill:none;stroke:var(--c-focus);stroke-width:3.5px}
 #sv.ring-moving .node-ring{opacity:0}
 /* 明るい・暗い表示の切り替えと、一覧から開くとき */
@@ -12297,13 +12299,15 @@ if(off>.12 || Math.abs(r.vx)+Math.abs(r.vy)>3) busy=true;
 ghosts.forEach(g=>{ g.t=Math.min(1,g.t+dt/(g.edge?.2:.24)); });
 return busy;
 }
+// 止まっている箱と線は描き直さない
+const put=(el,k,v)=>{ if(el.getAttribute(k)!==v) el.setAttribute(k,v); };
 function paint(final=false){
 for(const el of NL.children){
 const c=cards.get(el.dataset.id);
 if(!c) continue;
 if(final) Object.assign(c,{x:c.tx,y:c.ty,s:c.gs||1,r:0,vx:0,vy:0,vs:0,vr:0});
 const turn=Math.abs(c.r)>.02 ? ` rotate(${c.r.toFixed(2)})` : '', size=Math.abs(1-c.s)>.002 ? ` scale(${Math.max(.05,c.s).toFixed(3)})` : '';
-el.setAttribute('transform',`translate(${c.x},${c.y})${turn}${size}`);
+put(el,'transform',`translate(${c.x},${c.y})${turn}${size}`);
 }
 for(const el of EL.children){
 const r=ropes.get(el.dataset.eid), a=r && cards.get(r.from), b=r && cards.get(r.to);
@@ -12312,7 +12316,7 @@ const m=middle(a,b);
 if(final) Object.assign(r,{x:m.x,y:m.y,vx:0,vy:0});
 const info=getPathInfo(a,b), dx=r.x-m.x, dy=r.y-m.y, d=final ? info.d : bend(info.d,dx,dy);
 for(const p of el.children){
-if(p.classList.contains('edge-hit') || p.classList.contains('edge-path')) p.setAttribute('d',d);
+if(p.classList.contains('edge-hit') || p.classList.contains('edge-path')) put(p,'d',d);
 else if(p.classList.contains('edge-arrow')) p.style.display=final && !drag?.moved ? '' : 'none';
 else if(p.classList.contains('edge-label-bg')){ p.setAttribute('x',info.lx+dx-Number(p.dataset.w)/2); p.setAttribute('y',info.ly+dy-11); }
 else if(p.classList.contains('edge-label-text')){ p.setAttribute('x',info.lx+dx); p.setAttribute('y',info.ly+dy+4.5); }
