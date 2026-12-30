@@ -2732,18 +2732,18 @@ const cap=titleBox(layout);
 const reach=selected && soleTable() ? Math.max(0,44/vs-cap.h) : 0;
 if(capH || (selected && soleTable())) svgEl('rect',{'data-cell':'title',x:left+cap.x,y:top+cap.y-reach,width:capH ? n.w : Math.min(n.w,Math.max(cap.w,120/vs)),height:cap.h+reach+(capH?0:6),fill:'rgba(0,0,0,0)','pointer-events':'all'},g);
 const content=svgEl('g',{'font-family':CARD_FONT,'pointer-events':'none'},g);
-const write=(s,x,y,size,weight,fill)=>{ svgEl('text',{x,y,'font-size':size,'font-weight':weight,fill},content).textContent=s; };
+const write=(s,x,y,size,weight,fill,of)=>{ svgEl('text',{x,y,'font-size':size,'font-weight':weight,fill,...(of ? {'data-of':of} : {})},content).textContent=s; };
 layout.title.forEach((s,i)=>write(s,left+2,top+i*GRID+17,14,700,base.ink));
 if(!capH && exportRendering) write(tableName(n),left+2,top-7,14,700,base.ink);
 else if(!capH && selected && soleTable()) write('名前',left+2,top+cap.y+17,14,500,paper?'#857b6b':'#8792a1');
-svgEl('rect',{x:left,y:top+capH+1.5,width:n.w,height:n.h-capH,fill:paper?'#5a461e':'#000','fill-opacity':paper?.09:.25,'pointer-events':'none'},g);
+svgEl('rect',{class:'table-shade',x:left,y:top+capH+1.5,width:n.w,height:n.h-capH,fill:paper?'#5a461e':'#000','fill-opacity':paper?.09:.25,'pointer-events':'none'},g);
 layout.cells.forEach(b=>{
 const tone=TONES[b.cell.tone]?.[paper?'paper':'dark'];
 svgEl('rect',{'data-cell':b.key,x:left+b.x,y:top+b.y,width:b.w,height:b.h,fill:tone ? tone.fill : b.head ? base.head : base.fill,stroke:base.line,'stroke-width':1},g);
 const size=linesOf(b.lines)*GRID;
 let y=top+b.y+(b.head ? (b.h-size)/2 : GRID/2)+17;
 b.lines.forEach(line=>{
-if(line.s) write(line.s,left+b.x+TABLE_PAD+line.x,y,14,b.head?700:500,tone ? tone.ink : base.ink);
+if(line.s) write(line.s,left+b.x+TABLE_PAD+line.x,y,14,b.head?700:500,tone ? tone.ink : base.ink,b.key);
 if(!line.join) y+=GRID;
 });
 });
@@ -10879,6 +10879,22 @@ if(document.readyState==='loading') document.addEventListener('DOMContentLoaded'
 #cell-panel .dots button[aria-pressed=true] span{outline:2px solid var(--c-ink);outline-offset:3px}
 @media (hover:hover){:is(#table-dialog,#cell-edit,#cell-panel) button:not(.main):hover{background:var(--c-hover)}}
 #table-dialog .foot .main:is(:hover,:active){background:var(--c-on);opacity:.86}
+#line-tools{position:absolute;z-index:72;left:0;top:0;display:flex;padding:3px;background:var(--c-card);border:1px solid var(--c-line);border-radius:6px;box-shadow:0 2px 8px rgba(60,45,15,.15);animation:line-tools-in .18s cubic-bezier(.2,.8,.2,1)}
+#line-tools[hidden]{display:none}
+#line-tools button{display:flex;align-items:center;justify-content:center;gap:5px;height:34px;padding:0 10px 0 7px;border:0;border-radius:4px;background:none;color:var(--c-ink);font:500 13px/1 var(--font-ui-ja);white-space:nowrap;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+#line-tools svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;transition:transform .18s cubic-bezier(.3,1.7,.5,1)}
+#line-tools i{flex:none;width:1px;margin:5px 3px;background:var(--c-line)}
+#line-tools button.danger{color:var(--c-danger)}
+#line-tools button[aria-disabled=true]{opacity:.32;cursor:default}
+#line-tools button:focus-visible{outline:2px solid var(--c-focus);outline-offset:-1px}
+#line-tools button:not([aria-disabled=true]):active{background:var(--c-hover)}
+#line-tools button:not([aria-disabled=true]):active svg{transform:scale(.78)}
+@media (hover:hover){#line-tools button:not([aria-disabled=true]):hover{background:var(--c-hover)}}
+@media (pointer:coarse){#line-tools button{flex-direction:column;gap:2px;min-width:68px;height:48px;padding:0 4px;font-size:12px}}
+@keyframes line-tools-in{from{opacity:0;transform:translateY(5px)}}
+@media (prefers-reduced-motion:reduce){#line-tools{animation:none}#line-tools svg{transition:none}}
+.cut-mark{fill:var(--c-danger);fill-opacity:.16;stroke:var(--c-danger);stroke-width:2;pointer-events:none}
+#line-cut p{margin-bottom:20px;overflow-wrap:anywhere}
 </style>
 <script id="table-ui">
 (function(){
@@ -10995,7 +11011,8 @@ const l=getTableLayout(n), b=key==='title' ? titleBox(l) : l.cells.find(x=>x.key
 const p=toW(n.x-n.w/2+b.x,n.y-n.h/2+b.y);
 return {x:p.x,y:p.y,w:b.w*vs,h:b.h*vs};
 }
-function placeBox(){
+function placeBox(){ setBox(); placeTools(); }
+function setBox(){
 if(box.hidden) return;
 const docked=touch.matches && !!cellEdit;
 // position:fixed を正しく効かせるため、スマホでは body の直下に置く
@@ -11459,9 +11476,10 @@ if(panel.hidden) return;
 panel.hidden=true; kind='';
 if(cellAt?.scope!=='cell' && cellAt){ cellAt.scope='cell'; draw(); }
 ['qb-cell-tone','qb-cell-grid'].forEach(id=>document.getElementById(id)?.setAttribute('aria-expanded','false'));
+syncTools();
 }
 window.closeTablePanel=closePanel;
-window.placeTablePanel=placePanel;
+window.placeTablePanel=()=>{ placePanel(); placeTools(); };
 window.toggleTablePanel=k=>{
 const n=soleTable();
 if(!n) return;
@@ -11476,7 +11494,7 @@ kind=k;
 panel.querySelectorAll('[data-kind]').forEach(d=>{ d.hidden=d.dataset.kind!==k; });
 panel.hidden=false;
 document.getElementById(k==='tone'?'qb-cell-tone':'qb-cell-grid')?.setAttribute('aria-expanded','true');
-draw(); syncPanel(); placePanel();
+draw(); syncPanel(); placePanel(); syncTools();
 // 選んだマスが下の操作に隠れるときは、見える位置まで紙を動かす
 const r=cellRect(n,cellAt.key), over=r.y+r.h-(panel.offsetTop-12);
 if(phone.matches && over>0) moveViewportBy(0,-over);
@@ -11491,9 +11509,17 @@ if(act==='add') return list.length<=(axis==='row' ? TABLE_MAX.rows : TABLE_MAX.c
 if(act==='cut') return i>0 && list.length>2;
 return i>0 && i+Number(d)>0 && i+Number(d)<list.length;
 }
-function run(what){
+function run(what,sure){
 if(!allowed(what)) return;
 const a=activeCell(), [axis,act,d]=what.split(':');
+if(act==='cut' && !sure){
+const texts=lineKeys(a,axis).map(k=>oneLine(a.n.table.cells[k].t)).filter(Boolean);
+if(texts.length){ if(cellEdit) closeCell(); askCut(what,axis,texts); return; }
+}
+const moves=(act==='add' || act==='cut') && axis!=='width' ? lineMotion(a,axis,act,Number(d)) : null;
+// 書いている途中なら、書いた分を確かめてから、移った先のマスで続きを書けるようにする
+const writing=!!cellEdit;
+if(writing) finishText();
 snapshot();
 editTable(a.n,t=>{
 const {r,c}=cellPlace(t,a.key);
@@ -11510,8 +11536,140 @@ list.splice(to,0,{id:axis[0]+k,...(row?{}:{w:i ? t.cols[i].w : TABLE_COL_W})});
 else{ to=i+Number(d); list.splice(to,0,list.splice(i,1)[0]); }
 cellAt.key=row ? t.rows[to].id+':'+t.cols[c].id : t.rows[r].id+':'+t.cols[to].id;
 });
-renderNow(); revealCell(a.n,cellAt.key); syncPanel();
+if(moves) window.resizedTable=a.n.id;
+try{ renderNow(); }finally{ window.resizedTable=null; }
+if(writing) openCell(a.n.id,cellAt.key);
+else{ revealCell(a.n,cellAt.key); syncPanel(); }
+moves?.();
 }
+// ---- 選んだマスの行・列を、表のそばのボタンで足す・消す ----
+const lineKeys=(a,axis)=>{ const t=a.n.table, {r,c}=cellPlace(t,a.key); return axis==='row' ? t.cols.map(x=>t.rows[r].id+':'+x.id) : t.rows.map(x=>x.id+':'+t.cols[c].id); };
+const cardOf=id=>NL.querySelector(`.table-card[data-id="${CSS.escape(id)}"]`);
+const calm=matchMedia('(prefers-reduced-motion:reduce)');
+// 文字が残っている行・列は、消す前に確かめる
+function askCut(what,axis,texts){
+const word=axis==='row' ? '行' : '列', from=activeCell();
+const d=html(`<dialog id="line-cut" class="link-dialog" aria-labelledby="line-cut-title"><h2 id="line-cut-title">この${word}を消しますか？</h2><p></p><div class="row"><button type="button" value="">キャンセル</button><button type="button" class="danger" value="cut">${word}を消す</button></div></dialog>`);
+d.querySelector('p').textContent=texts.slice(0,3).map(x=>`「${shortenText(x,14)}」`).join('')+(texts.length>3 ? `など${texts.length}マスの文字` : '')+'も消えます';
+const hold=e=>{ if(d.open) e.stopImmediatePropagation(); }, kinds=['keydown','paste','copy','cut'];
+kinds.forEach(t=>window.addEventListener(t,hold,true));
+let sure=false;
+d.addEventListener('click',e=>{ const b=e.target.closest('button'); if(b || e.target===d){ sure=b?.value==='cut'; d.close(); } });
+d.addEventListener('close',()=>{
+kinds.forEach(t=>window.removeEventListener(t,hold,true));
+d.remove();
+unmark();
+const now=activeCell();
+if(sure && now?.n.id===from.n.id && now.key===from.key) run(what,true);
+focusCanvasForShortcuts();
+});
+document.body.append(d);
+d.showModal();
+mark(axis);
+}
+// 消える行・列を赤く示す
+function unmark(){ NL.querySelectorAll('.cut-mark').forEach(x=>x.remove()); }
+function mark(axis){
+unmark();
+const a=activeCell(), g=a && cardOf(a.n.id);
+if(!g || a.key==='title') return;
+const keys=lineKeys(a,axis), list=getTableLayout(a.n).cells.filter(b=>keys.includes(b.key)), x=list[0].x, y=list[0].y, last=list[list.length-1];
+svgEl('rect',{class:'cut-mark',x:x-a.n.w/2,y:y-a.n.h/2,width:last.x+last.w-x,height:last.y+last.h-y,'vector-effect':'non-scaling-stroke'},g);
+}
+// 足した行・列は手前の行・列の下から引き出し、消した行・列は下へしまう。動くのは見た目だけで、表の中身は先に決まっている
+function lineMotion(a,axis,act,d){
+if(calm.matches) return null;
+const row=axis==='row', p=cellPlace(a.n.table,a.key), at=(row ? p.r : p.c)+(act==='add' ? d : 0), id=a.n.id;
+const size=n=>row ? getTableLayout(n).rows[at].h : n.table.cols[at].w;
+const old={w:a.n.w,h:a.n.h}, gone=[];
+let far=0;
+if(act==='cut'){
+far=size(a.n);
+const keys=new Set(lineKeys(a,axis));
+cardOf(id)?.querySelectorAll('[data-cell],[data-of]').forEach(el=>{ if(keys.has(el.dataset.cell||el.dataset.of)) gone.push(el.cloneNode(true)); });
+}
+return ()=>{
+const n=nb(id), g=cardOf(id);
+if(!g || !n?.table) return;
+if(act==='add') far=size(n);
+const by=v=>row ? `translate(0px,${v}px)` : `translate(${v}px,0px)`, time={duration:280,easing:'cubic-bezier(.2,.8,.2,1)'};
+const from=by(act==='add' ? -far : far), shade=g.querySelector('.table-shade');
+const index=key=>{ const q=cellPlace(n.table,key); return row ? q.r : q.c; };
+const fresh=[];
+g.querySelectorAll('[data-cell]:not([data-cell=title]),[data-of]').forEach(el=>{
+const i=index(el.dataset.cell||el.dataset.of);
+if(i<at) return;
+el.animate({transform:[from,'none']},time);
+if(act==='add' && i===at && el.dataset.cell) fresh.push(el);
+});
+if(fresh.length) shade.after(...fresh);
+if(gone.length){
+// 前後で表の中心がずれるぶんを足し、消える前と同じ場所に置く
+const under=svgEl('g',{'pointer-events':'none','font-family':CARD_FONT,transform:`translate(${(old.w-n.w)/2},${(old.h-n.h)/2})`}), move=svgEl('g',{},under);
+gone.forEach(el=>{ el.removeAttribute('data-cell'); el.removeAttribute('data-of'); move.append(el); });
+shade.after(under);
+move.animate({transform:['none',by(-far)],opacity:[1,0]},{...time,fill:'forwards'}).onfinish=()=>under.remove();
+}
+const ring=g.querySelector('.cell-ring'), side=row ? 'height' : 'width', was=row ? old.h : old.w, now=row ? n.h : n.w;
+if(ring && index(cellAt.key)>=at) ring.animate({transform:[from,'none']},time);
+[[g.querySelector('.node-ring'),10],[shade,0]].forEach(([el,more])=>el?.animate({[side]:[was+more+'px',now+more+'px']},time));
+g.querySelectorAll('.table-grip').forEach(el=>el.animate({opacity:[0,0,1]},time));
+};
+}
+const tools=html(`<div id="line-tools" role="group" aria-label="行と列" hidden>${[['row:add:1','down','下に行'],['row:cut','cut','行を消す'],['col:add:1','right','右に列'],['col:cut','cut','列を消す']].map(([act,icon,label],i)=>(i===2 ? '<i></i>' : '')+`<button type="button" tabindex="-1" data-line="${act}" class="${icon==='cut' ? 'danger' : ''}">${svg(`<path d="${I[icon]}"/>`)}${label}</button>`).join('')}</div>`);
+cw.append(tools);
+let pin=null;
+function syncTools(){
+const a=activeCell();
+const show=!!a && a.key!=='title' && !a.to && !picking && !sizing && !drag?.moved && !lift && mode==='select' && panel.hidden && !exportRendering;
+if(!show) pin=null;
+tools.hidden=!show;
+if(!show) return;
+tools.querySelectorAll('[data-line]').forEach(b=>b.setAttribute('aria-disabled',String(!allowed(b.dataset.line))));
+placeTools();
+}
+// 表の上、だめなら下。画面に入りきらない表では、選んだマスと下のメニューを避けて画面の端に出す
+function placeTools(){
+if(tools.hidden) return;
+const a=activeCell();
+if(!a){ tools.hidden=true; return; }
+const w=tools.offsetWidth, h=tools.offsetHeight, W=cw.clientWidth, H=cw.clientHeight, bar=document.getElementById('quickbar'), barOn=bar.style.display!=='none' && bar.offsetHeight>0;
+const p=toW(a.n.x-a.n.w/2,a.n.y-a.n.h/2), end=p.y+a.n.h*vs, top=p.y-(oneLine(a.n.label) ? 0 : (GRID+6)*vs), c=cellScreenRect(a);
+tools.style.visibility=end<0 || p.y>H || p.x>W || p.x+a.n.w*vs<0 ? 'hidden' : 'visible';
+// 書いている間は、入力欄とキーボードも避ける
+const paper=cw.getBoundingClientRect(), docked=cellEdit && box.classList.contains('docked'), r=cellEdit && box.getBoundingClientRect();
+const low=(docked ? r.top-paper.top : barOn && phone.matches ? bar.offsetTop : H)-h-8;
+const high=8+(docked && view ? Math.max(0,view.offsetTop-paper.top) : 0);
+// 続けて押せるよう、押したあとは紙が動くまで同じ場所に置く
+if(pin && pin.at===viewKey() && pin.y+h<=top) return;
+pin=null;
+const x=Math.round(Math.max(8,Math.min(W-w-8,p.x)));
+const hits=(y,r)=>y<r.y+r.h+4 && y+h+4>r.y && x<r.x+r.w+4 && x+w+4>r.x;
+const b=r && !docked ? {x:r.left-paper.left,y:r.top-paper.top,w:r.width,h:r.height} : barOn ? {x:bar.offsetLeft,y:bar.offsetTop,w:bar.offsetWidth,h:bar.offsetHeight} : null;
+const free=y=>y>=high && y<=low && !hits(y,c) && !(b && hits(y,b));
+const y=[top-h-8,...(b ? [Math.min(top,b.y)-h-6] : []),end+8,...(b ? [Math.max(end,b.y+b.h)+6] : []),high,low].find(free) ?? high;
+tools.style.left=x+'px';
+tools.style.top=Math.round(y)+'px';
+}
+['pointerdown','mousedown'].forEach(k=>tools.addEventListener(k,e=>{ e.stopPropagation(); e.preventDefault(); }));
+['touchstart','wheel'].forEach(k=>tools.addEventListener(k,e=>e.stopPropagation(),{passive:true}));
+tools.addEventListener('click',e=>{
+const what=e.target.closest('button')?.dataset.line;
+if(!what || !allowed(what)) return;
+pin={y:tools.offsetTop,at:viewKey()};
+run(what);
+if(!cellEdit && !document.querySelector('dialog[open]')) focusCanvasForShortcuts();
+});
+tools.addEventListener('pointerover',e=>{
+if(e.pointerType!=='mouse') return;
+const what=e.target.closest('button')?.dataset.line||'';
+if(what.endsWith(':cut') && allowed(what)) mark(what.slice(0,3)); else unmark();
+});
+tools.addEventListener('pointerleave',()=>{ if(!document.getElementById('line-cut')) unmark(); });
+const drawnBefore=draw;
+draw=function(){ const out=drawnBefore.apply(this,arguments); if(!exportRendering) syncTools(); return out; };
+const slidBefore=applyT;
+applyT=function(){ const out=slidBefore.apply(this,arguments); placeTools(); return out; };
 function syncPanel(){
 if(panel.hidden) return;
 if(kind==='grid') panel.querySelectorAll('[data-op]').forEach(b=>b.setAttribute('aria-disabled',String(!allowed(b.dataset.op))));
@@ -12223,7 +12381,7 @@ cards.set(n.id,c);
 }
 Object.assign(c,{tx:n.x,ty:n.y,w:n.w,h:n.h});
 // 書いている箱は、入力欄とずれないようにすぐ動かす
-if(inlineEdit?.id===n.id || cellEdit?.id===n.id || window.sizingTable) Object.assign(c,{x:n.x,y:n.y,vx:0,vy:0,s:1,vs:0,r:0,vr:0});
+if(inlineEdit?.id===n.id || cellEdit?.id===n.id || window.sizingTable || window.resizedTable===n.id) Object.assign(c,{x:n.x,y:n.y,vx:0,vy:0,s:1,vs:0,r:0,vr:0});
 });
 const linkIds=new Set();
 links.forEach(e=>{
