@@ -10385,6 +10385,8 @@ window.drawMapLog=draw;
 #write-bar button:active{background:var(--c-hover)}
 #write-bar button[aria-disabled=true]{opacity:.38}
 #write-bar button:last-child{color:var(--c-sub)}
+#write-bar,#write-sheet{transition:opacity .12s}
+body.keyboard-rising :is(#write-bar,#write-sheet){opacity:0;pointer-events:none;transition:none}
 body.writing-by-touch #cw #quickbar{visibility:hidden !important}
 </style>
 <script id="write-bar-ui">
@@ -10441,8 +10443,17 @@ if(sheet.hidden) return;
 sheet.style.height=Math.ceil(rows.offsetHeight*SCALE)+'px';
 sheet.style.transform=`translateY(${Math.round(view.offsetTop+view.height-HEIGHT-GAP-sheet.offsetHeight)}px)`;
 }
+// キーボードが上がりきるまで隠しておき、下の端から飛び上がって見えないようにする。キーボードが出ない端末では少し待って出す
+let riseTimer=null;
+const showIn=ms=>{ clearTimeout(riseTimer); riseTimer=setTimeout(()=>document.body.classList.remove('keyboard-rising'),ms); };
+function waitForKeyboard(){
+if(!sheet.hidden || view.height*view.scale<innerHeight*.8) return;
+document.body.classList.add('keyboard-rising');
+showIn(450);
+}
 window.openWriteSheet=()=>{
 if(!writing()) return false;
+waitForKeyboard();
 const n=nb(inlineEdit.id), other=inlineEdit.sub ? titleBox : subBox;
 sheet.hidden=false;
 subBox.hidden=!!meta?.presentationMode;
@@ -10504,7 +10515,7 @@ openInlineEditor=function(){ const r=open.apply(this,arguments); sync(); return 
 closeInlineEditor=function(){ const r=close.apply(this,arguments); if(!moving){ sheet.hidden=true; sync(); } return r; };
 inlineEl.addEventListener('input',sync);
 view.addEventListener('scroll',sync);
-view.addEventListener('resize',()=>{ sync(); if(writing()) revealInlineEditor(); });
+view.addEventListener('resize',()=>{ sync(); if(writing()) revealInlineEditor(); if(document.body.classList.contains('keyboard-rising')) showIn(50); });
 })();
 </script>
 <style id="pick-style">
