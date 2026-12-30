@@ -6679,6 +6679,7 @@ if(f && t) svgEl('path',{d:getPathInfo(f,t).d,fill:'none',stroke:resolvePaint(t)
 list.forEach(n=>{
 const c=resolvePaint(n), k=getCardLayout(n);
 svgEl('rect',{x:n.x-n.w/2,y:n.y-n.h/2,width:n.w,height:n.h,rx:5,fill:c.fill,stroke:c.rule||c.line,'stroke-width':thin*.7,'stroke-opacity':.7},svg);
+if(n.table){ svgEl('path',{d:k.cells.map(b=>`M${n.x-n.w/2+b.x} ${n.y-n.h/2+b.y}h${b.w}v${b.h}h${-b.w}z`).join(''),fill:'none',stroke:c.rule||c.line,'stroke-width':thin*.5,'stroke-opacity':.6},svg); return; }
 k.titleLines.forEach((line,i)=>{ svgEl('text',{x:n.x-n.w/2+NODE_INNER_PAD_X,y:n.y-n.h/2+GRID/2+k.row*(i+.5),'font-size':k.fontSize,'font-weight':k.weight,'dominant-baseline':'central',fill:c.ink},svg).textContent=line; });
 });
 return svg;
@@ -12158,5 +12159,224 @@ else call('GET','/health',null,null).then(r=>{ if(r.v>=2) reveal(); }).catch(()=
 drawCloud();
 }
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',()=>setTimeout(start),{once:true}); else setTimeout(start);
+})();
+</script>
+<style id="motion-style">
+/* 明るい・暗い表示の切り替えと、一覧から開くとき */
+::view-transition-group(root),::view-transition-image-pair(root){isolation:auto}
+html.ink-spread::view-transition-old(root),html.ink-spread::view-transition-new(root){animation:none;mix-blend-mode:normal}
+html.map-opening::view-transition-group(map-paper){animation-duration:.36s;animation-timing-function:cubic-bezier(.3,.9,.3,1)}
+html.map-opening::view-transition-old(map-paper),html.map-opening::view-transition-new(map-paper){height:100%;width:100%;object-fit:cover;overflow:clip}
+</style>
+<script id="motion-ui">
+// ---- 動き：箱の位置そのもの（保存される値）はすぐ決まり、画面の上だけ、ばねで追いかける ----
+(function(){
+'use strict';
+const still=matchMedia('(prefers-reduced-motion: reduce)');
+const MANY=240;
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+const ghostLayer=svgEl('g',{id:'PL','pointer-events':'none'});
+sv.insertBefore(ghostLayer,NL);
+const cards=new Map(), ropes=new Map();
+let ghosts=[], frame=0, last=0, mapKey=null;
+const PATH=/-?\d+(?:\.\d+)?(?:e-?\d+)?/g;
+// 線の真ん中におもりが1つ付いているとみなし、遅れて付いてくるぶんだけたわませる
+function bend(d,dx,dy){
+const p=d.match(PATH).map(Number), x=dx*4/3, y=dy*4/3;
+return `M${p[0]},${p[1]} C${p[2]+x},${p[3]+y} ${p[4]+x},${p[5]+y} ${p[6]},${p[7]}`;
+}
+const middle=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
+const held=id=>!!drag?.moved && Array.isArray(drag.ids) && drag.ids.includes(id);
+function hold(){
+const live={cards:new Map(),edges:new Map()};
+if(exportRendering || !cards.size) return live;
+for(const el of NL.children) live.cards.set(el.dataset.id,el);
+for(const el of EL.children) live.edges.set(el.dataset.eid,el);
+return live;
+}
+function reset(list,links){
+cards.clear(); ropes.clear();
+list.forEach(n=>cards.set(n.id,{x:n.x,y:n.y,vx:0,vy:0,tx:n.x,ty:n.y,s:1,vs:0,r:0,vr:0,w:n.w,h:n.h}));
+links.forEach(e=>{ const m=middle(nb(e.from),nb(e.to)); ropes.set(e.id,{from:e.from,to:e.to,x:m.x,y:m.y,vx:0,vy:0}); });
+ghosts=[]; ghostLayer.textContent='';
+cancelAnimationFrame(frame); frame=0;
+}
+function settle(before){
+if(exportRendering) return;
+const list=getVisibleNodes(), links=getVisibleEdges();
+const key=window.currentMapEntryId?.()||'';
+// 別のマップを開いたときは、前のマップの続きとして動かさない
+if(still.matches || document.hidden || key!==mapKey || !cards.size || list.length>MANY){ mapKey=key; reset(list,links); return; }
+const seen=new Set(), parents=getHierarchyMaps().parentMap;
+list.forEach(n=>{
+seen.add(n.id);
+let c=cards.get(n.id);
+if(!c){
+const from=cards.get(parents[n.id]), writing=inlineEdit?.id===n.id;
+c=from && !writing ? {x:from.x+(n.x>from.x?1:-1)*from.w*.4,y:from.y,s:.35} : {x:n.x,y:n.y,s:writing?1:.72};
+Object.assign(c,{vx:0,vy:0,vs:0,r:0,vr:0});
+cards.set(n.id,c);
+}
+Object.assign(c,{tx:n.x,ty:n.y,w:n.w,h:n.h});
+// 書いている箱は、入力欄とずれないようにすぐ動かす
+if(inlineEdit?.id===n.id || cellEdit?.id===n.id || window.sizingTable) Object.assign(c,{x:n.x,y:n.y,vx:0,vy:0,s:1,vs:0,r:0,vr:0});
+});
+const linkIds=new Set();
+links.forEach(e=>{
+linkIds.add(e.id);
+let r=ropes.get(e.id);
+if(!r || r.from!==e.from || r.to!==e.to){
+const m=middle(cards.get(e.from),cards.get(e.to));
+r={from:e.from,to:e.to,x:m.x,y:m.y,vx:0,vy:0};
+ropes.set(e.id,r);
+}
+});
+// たたんだ枝は親へ吸いこまれ、消した箱はその場で小さくなる
+const gone=[...cards.keys()].filter(id=>!seen.has(id));
+gone.forEach(id=>{
+const c=cards.get(id), el=before.cards.get(id);
+cards.delete(id);
+if(!el || !el.querySelector('.node-title,[data-cell]')) return;
+let to=parents[id], i=0;
+while(to && !seen.has(to) && i++<500) to=parents[to];
+const kept=!!nb(id) && !!to;
+ghostLayer.append(el);
+ghosts.push({id,el,x:c.x,y:c.y,s:c.s,to:kept?to:null,t:0});
+});
+for(const [id,r] of ropes) if(!linkIds.has(id)){
+const el=before.edges.get(id);
+ropes.delete(id);
+const a=ghosts.find(g=>g.id===r.from), b=ghosts.find(g=>g.id===r.to);
+if(el && (a || b)){ ghostLayer.prepend(el); ghosts.push({edge:r,el,t:0}); }
+}
+paint();
+wake();
+}
+function wake(){ if(!frame){ last=performance.now(); frame=requestAnimationFrame(step); } }
+function step(now){
+let left=Math.min(.05,Math.max(.001,(now-last)/1000));
+last=now;
+let busy=false;
+while(left>0){ const dt=Math.min(left,1/120); left-=dt; busy=advance(dt)||busy; }
+ghosts=ghosts.filter(g=>{ if(g.t<1) return true; g.el.remove(); return false; });
+paint(!busy && !ghosts.length);
+frame=busy || ghosts.length ? requestAnimationFrame(step) : 0;
+}
+function advance(dt){
+let busy=false;
+for(const [id,c] of cards){
+let lean=0;
+if(held(id)){
+const vx=(c.tx-c.x)/dt;
+c.vx+=(vx-c.vx)*Math.min(1,dt*14); c.vy=0;
+c.x=c.tx; c.y=c.ty;
+// つまんだ紙が、動かす向きに少し傾く
+lean=nb(id)?.table ? 0 : clamp(c.vx*.0035,-5,5);
+}else{
+c.vx+=((c.tx-c.x)*300-c.vx*28)*dt; c.vy+=((c.ty-c.y)*300-c.vy*28)*dt;
+c.x+=c.vx*dt; c.y+=c.vy*dt;
+}
+c.vs+=((1-c.s)*340-c.vs*24)*dt; c.s+=c.vs*dt;
+c.vr+=((lean-c.r)*220-c.vr*16)*dt; c.r+=c.vr*dt;
+if(Math.abs(c.tx-c.x)+Math.abs(c.ty-c.y)>.05 || Math.abs(c.vx)+Math.abs(c.vy)>1 || Math.abs(1-c.s)>.002 || Math.abs(c.r)>.02 || Math.abs(c.vr)>.2) busy=true;
+}
+for(const r of ropes.values()){
+const a=cards.get(r.from), b=cards.get(r.to);
+if(!a || !b) continue;
+const m=middle(a,b);
+r.vx+=((m.x-r.x)*210-r.vx*11)*dt; r.vy+=((m.y-r.y)*210-r.vy*11)*dt;
+r.x+=r.vx*dt; r.y+=r.vy*dt;
+const reach=Math.min(56,12+Math.hypot(b.x-a.x,b.y-a.y)*.16), off=Math.hypot(r.x-m.x,r.y-m.y);
+if(off>reach){ r.x=m.x+(r.x-m.x)*reach/off; r.y=m.y+(r.y-m.y)*reach/off; }
+if(off>.12 || Math.abs(r.vx)+Math.abs(r.vy)>3) busy=true;
+}
+ghosts.forEach(g=>{ g.t=Math.min(1,g.t+dt/(g.edge?.2:.24)); });
+return busy;
+}
+function paint(final=false){
+for(const el of NL.children){
+const c=cards.get(el.dataset.id);
+if(!c) continue;
+if(final) Object.assign(c,{x:c.tx,y:c.ty,s:1,r:0,vx:0,vy:0,vs:0,vr:0});
+const turn=Math.abs(c.r)>.02 ? ` rotate(${c.r.toFixed(2)})` : '', size=Math.abs(1-c.s)>.002 ? ` scale(${Math.max(.05,c.s).toFixed(3)})` : '';
+el.setAttribute('transform',`translate(${c.x},${c.y})${turn}${size}`);
+}
+for(const el of EL.children){
+const r=ropes.get(el.dataset.eid), a=r && cards.get(r.from), b=r && cards.get(r.to);
+if(!a || !b) continue;
+const m=middle(a,b);
+if(final) Object.assign(r,{x:m.x,y:m.y,vx:0,vy:0});
+const info=getPathInfo(a,b), dx=r.x-m.x, dy=r.y-m.y, d=final ? info.d : bend(info.d,dx,dy);
+for(const p of el.children){
+if(p.classList.contains('edge-hit') || p.classList.contains('edge-path')) p.setAttribute('d',d);
+else if(p.classList.contains('edge-arrow')) p.style.display=final && !drag?.moved ? '' : 'none';
+else if(p.classList.contains('edge-label-bg')){ p.setAttribute('x',info.lx+dx-Number(p.dataset.w)/2); p.setAttribute('y',info.ly+dy-11); }
+else if(p.classList.contains('edge-label-text')){ p.setAttribute('x',info.lx+dx); p.setAttribute('y',info.ly+dy+4.5); }
+}
+}
+const at=id=>{ const g=ghosts.find(x=>x.id===id); return g ? {...ghostPlace(g),w:1,h:1} : cards.get(id); };
+ghosts.forEach(g=>{
+if(g.edge){
+const a=at(g.edge.from), b=at(g.edge.to);
+if(a && b) g.el.querySelectorAll('.edge-hit,.edge-path').forEach(p=>p.setAttribute('d',getPathInfo(a,b).d));
+g.el.setAttribute('opacity',(1-g.t).toFixed(3));
+return;
+}
+const p=ghostPlace(g);
+g.el.setAttribute('transform',`translate(${p.x},${p.y}) scale(${p.s.toFixed(3)})`);
+g.el.setAttribute('opacity',(g.to ? 1-g.t**3 : 1-g.t).toFixed(3));
+});
+}
+function ghostPlace(g){
+const k=g.t*g.t*(3-2*g.t), to=g.to && cards.get(g.to);
+return to ? {x:g.x+(to.x-g.x)*k,y:g.y+(to.y-g.y)*k,s:g.s*(1-.7*k)} : {x:g.x,y:g.y,s:g.s*(1-.25*k)};
+}
+const drawBefore=draw;
+draw=function(){
+const before=hold();
+const out=drawBefore.apply(this,arguments);
+settle(before);
+return out;
+};
+const applyBefore=applyT;
+applyT=function(){
+const out=applyBefore.apply(this,arguments);
+ghostLayer.setAttribute('transform',NL.getAttribute('transform'));
+return out;
+};
+
+// ---- 明るい・暗い表示は、押した所からインクがにじむように入れ替える ----
+let press={x:innerWidth/2,y:0};
+document.addEventListener('pointerdown',e=>{ press={x:e.clientX,y:e.clientY}; },true);
+const prefBefore=setViewPref;
+setViewPref=function(key,value){
+const run=()=>prefBefore(key,value), root=document.documentElement;
+if(key!=='theme' || !document.startViewTransition || still.matches){ run(); return; }
+root.classList.add('ink-spread');
+const {x,y}=press, far=Math.hypot(Math.max(x,innerWidth-x),Math.max(y,innerHeight-y));
+const t=document.startViewTransition(run);
+t.ready.then(()=>{
+root.animate({clipPath:[`circle(0px at ${x}px ${y}px)`,`circle(${far}px at ${x}px ${y}px)`]},{duration:560,easing:'cubic-bezier(.45,0,.2,1)',pseudoElement:'::view-transition-new(root)'});
+}).catch(()=>{});
+t.finished.finally(()=>root.classList.remove('ink-spread'));
+};
+// ---- 一覧の縮小図が、そのまま広がってマップになる ----
+let opening=false;
+window.addEventListener('click',e=>{
+const card=e.target.closest?.('#map-shelf .shelf-open');
+if(!card || opening || !document.startViewTransition || still.matches || document.querySelector('#map-shelf .shelf-check')) return;
+const thumb=card.querySelector('.shelf-thumb'), root=document.documentElement;
+if(!thumb) return;
+e.stopImmediatePropagation(); e.preventDefault();
+thumb.style.viewTransitionName='map-paper';
+root.classList.add('map-opening');
+const t=document.startViewTransition(()=>{
+opening=true;
+try{ card.click(); }finally{ opening=false; thumb.style.viewTransitionName=''; }
+if(!document.querySelector('#map-shelf.open')) cw.style.viewTransitionName='map-paper';
+});
+t.ready.catch(()=>{});
+t.finished.finally(()=>{ cw.style.viewTransitionName=''; root.classList.remove('map-opening'); });
+},true);
 })();
 </script>
