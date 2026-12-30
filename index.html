@@ -1385,7 +1385,7 @@ markFreshNode(sibling.id);
 return sibling;
 }
 // 箱の手前に親を差し込む。元の箱は、その先の枝ごと1つ奥へずらす
-const parentGap=()=>GRID*3;
+const parentGap=()=>GRID*2;
 function clearParentGap(parentId,childId){
 const p=nb(parentId), c=nb(childId);
 if(!p || !c) return;
@@ -1897,86 +1897,70 @@ ctx.roots.forEach(r=>walk(r.id,0));
 ctx.nodes.forEach(n=>{ if(!seen.has(n.id)) walk(n.id,0); });
 return lines.join('\n').trim();
 }
-function layoutTreeVisible(direction='horizontal'){
+// 自動整列の間隔。親子は横に2マス、縦並びでは1マス強、並ぶ箱どうしは半マス、枝分かれした箱の前後だけ1マスあける
+const TIGHT={level:48,drop:36,leaf:12,branch:24,root:36};
+const labelRoom=(from,to)=>{
+const text=edges.find(e=>e.from===from && e.to===to)?.label;
+if(!text) return 0;
+measureCtx.font=`500 12px ${CARD_FONT}`;
+return measureCtx.measureText(shortenText(text,18)).width+26;
+};
+function visibleTree(){
 const visibleNodes=getVisibleNodes();
-const visibleEdges=getVisibleEdges();
-if(!visibleNodes.length) return;
+if(!visibleNodes.length) return null;
 const numberMap=getOutlineNumberMap();
 visibleNodes.forEach(n=>updateNodeMetrics(n, numberMap));
-const hierarchy=getHierarchyMaps(visibleNodes,visibleEdges,{visibleIdsSet:new Set(visibleNodes.map(n=>n.id))});
-const childMap=hierarchy.childMap;
-const rootIds=hierarchy.roots.length?hierarchy.roots:[visibleNodes[0].id];
-const maxNodeW=Math.max(...visibleNodes.map(n=>n.w));
-const maxNodeH=Math.max(...visibleNodes.map(n=>n.h));
-const levelGap=direction==='vertical'
-? Math.max(94,maxNodeH+26)
-: Math.ceil((maxNodeW+GRID*3)/GRID)*GRID;
-const siblingGap=GRID-8;
-const rootGap=direction==='vertical' ? maxNodeW+28 : maxNodeH+26;
-const sizeMap={};
-function subtree(id){
-const node=nb(id); if(!node) return 0;
-const kids=childMap[id]||[];
-const selfSize=(direction==='vertical'?node.w:node.h)+8;
-if(!kids.length){
-sizeMap[id]=selfSize;
-return sizeMap[id];
+const {childMap,roots}=getHierarchyMaps(visibleNodes,getVisibleEdges(),{visibleIdsSet:new Set(visibleNodes.map(n=>n.id))});
+return {visibleNodes,childMap,rootIds:roots.length?roots:[visibleNodes[0].id]};
 }
-const total=kids.reduce((sum,ch,idx)=>sum+subtree(ch)+(idx? siblingGap:0),0);
-sizeMap[id]=Math.max(total,selfSize);
-return sizeMap[id];
-}
-rootIds.forEach(subtree);
-let cursor=0;
-function place(id,depth){
-const node=nb(id); if(!node) return;
-const span=sizeMap[id]||100;
-const center=cursor+span/2;
-if(direction==='vertical'){ node.x=center; node.y=depth*levelGap; }
-else { node.x=depth*levelGap+node.w/2; node.y=center; }
-const kids=childMap[id]||[];
-if(!kids.length){ cursor+=span+siblingGap; return; }
-const start=cursor;
-kids.forEach((ch,idx)=>{ if(idx) cursor+=siblingGap; place(ch,depth+1); });
-const end=Math.max(start,cursor-siblingGap);
-const mid=(start+end)/2;
-if(direction==='vertical') node.x=mid; else node.y=mid;
-}
-cursor=0;
-rootIds.forEach((rid,idx)=>{ if(idx) cursor+=rootGap; place(rid,0); });
-const xs=visibleNodes.map(n=>n.x), ys=visibleNodes.map(n=>n.y);
-const minX=Math.min(...xs), minY=Math.min(...ys);
-visibleNodes.forEach(n=>{ n.x=n.x-minX+72; n.y=n.y-minY+72; });
+function layoutTreeVisible(direction='horizontal'){
+const tree=visibleTree();
+if(!tree) return;
+const {visibleNodes,childMap,rootIds}=tree, down=direction==='vertical';
+const across=n=>down ? n.w : n.h;
+const kidsOf=id=>(childMap[id]||[]).filter(nb);
+const gapBetween=(a,b)=>kidsOf(a).length || kidsOf(b).length ? TIGHT.branch : TIGHT.leaf;
+const span={}, block={}, rowH=[];
+const measure=(id,depth)=>{
+const kids=kidsOf(id);
+rowH[depth]=Math.max(rowH[depth]||0,nb(id).h);
+block[id]=kids.reduce((sum,k,i)=>sum+measure(k,depth+1)+(i ? gapBetween(kids[i-1],k) : 0),0);
+return span[id]=Math.max(block[id],across(nb(id)));
+};
+rootIds.forEach(id=>measure(id,0));
+const rowTop=rowH.map((_,d)=>rowH.slice(0,d).reduce((sum,h)=>sum+h+TIGHT.drop,0));
+const place=(id,depth,start,left)=>{
+const n=nb(id), kids=kidsOf(id), mid=start+span[id]/2;
+if(down){ n.x=mid; n.y=rowTop[depth]+n.h/2; }
+else{ n.x=left+n.w/2; n.y=mid; }
+// 子は、自分の親の右端にそろえて寄せる
+const next=left+n.w+Math.max(TIGHT.level,...kids.map(k=>labelRoom(id,k)));
+let at=start+(span[id]-block[id])/2;
+kids.forEach((k,i)=>{ if(i) at+=gapBetween(kids[i-1],k); place(k,depth+1,at,next); at+=span[k]; });
+};
+let at=0;
+rootIds.forEach(id=>{ place(id,0,at,0); at+=span[id]+TIGHT.root; });
+const minX=Math.min(...visibleNodes.map(n=>n.x)), minY=Math.min(...visibleNodes.map(n=>n.y));
+visibleNodes.forEach(n=>{ n.x+=72-minX; n.y+=72-minY; });
 }
 function layoutOutlineVisible(){
-const visibleNodes=getVisibleNodes();
-const visibleEdges=getVisibleEdges();
-if(!visibleNodes.length) return;
-const numberMap=getOutlineNumberMap();
-visibleNodes.forEach(n=>updateNodeMetrics(n, numberMap));
-const hierarchy=getHierarchyMaps(visibleNodes,visibleEdges,{visibleIdsSet:new Set(visibleNodes.map(n=>n.id))});
-const childMap=hierarchy.childMap;
-const roots=hierarchy.roots.map(id=>nb(id)).filter(Boolean);
-const maxNodeW=Math.max(...visibleNodes.map(n=>n.w));
-const maxNodeH=Math.max(...visibleNodes.map(n=>n.h));
-const depthGap=Math.ceil((maxNodeW+GRID*2)/GRID)*GRID;
-const rowGap=Math.ceil((maxNodeH+12)/GRID)*GRID;
+const tree=visibleTree();
+if(!tree) return;
+const {childMap,rootIds}=tree, spot=[], colW=[], rowH=[];
 let nextRow=0;
-function walk(id,depth,fixedRow=null){
+const walk=(id,depth,fixedRow=null)=>{
 const node=nb(id); if(!node) return;
-const rowIndex = fixedRow==null ? nextRow++ : fixedRow;
-node.x=depth*depthGap+node.w/2;
-node.y=rowIndex*rowGap+node.h/2;
-const kids=(childMap[id]||[]);
-if(!kids.length) return;
-if(fixedRow!=null) nextRow=Math.max(nextRow,rowIndex+1);
-if(kids.length===1){
-walk(kids[0],depth+1,rowIndex);
-return;
-}
-kids.forEach(ch=>walk(ch,depth+1,null));
-}
-(roots.length?roots:[visibleNodes[0]]).forEach(r=>walk(r.id||r,0,null));
+const row=fixedRow==null ? nextRow++ : fixedRow;
+spot.push({node,depth,row});
+colW[depth]=Math.max(colW[depth]||0,node.w);
+rowH[row]=Math.max(rowH[row]||0,node.h);
+const kids=childMap[id]||[];
+if(kids.length===1) walk(kids[0],depth+1,row);
+else kids.forEach(ch=>walk(ch,depth+1));
+};
+rootIds.forEach(id=>walk(id,0));
+const before=(list,i,gap)=>list.slice(0,i).reduce((sum,v)=>sum+v+gap,0);
+spot.forEach(({node,depth,row})=>{ node.x=before(colW,depth,TIGHT.level)+node.w/2; node.y=before(rowH,row,TIGHT.leaf)+node.h/2; });
 }
 function buildVisibleTreeForest(){
 const visibleNodes=getVisibleNodes();
@@ -2385,7 +2369,11 @@ else if(meta.layoutMode==='radial_half') layoutRadialVisible({angleStart:-Math.P
 else if(meta.layoutMode==='radial_fan') layoutRadialVisible({angleStart:-Math.PI*0.42,angleEnd:Math.PI*0.42,targetX:126,targetY:182,radiusStep:58,nodeGap:12,optimizeRotation:false,xScale:1.06,yScale:0.95,anglePadding:0.045,outerBoost:0.06,firstRingBoost:1.32,depthCompression:0.1,minRingFactor:0.84,branchTaperBoost:0.08});
 else if(meta.layoutMode==='radial') layoutRadialVisible({angleStart:-Math.PI/2,angleEnd:Math.PI*1.5,targetX:188,targetY:172,radiusStep:62,nodeGap:12,optimizeRotation:true,xScale:1.08,yScale:0.98,anglePadding:0.06,outerBoost:0.06,firstRingBoost:1.62,depthCompression:0.18,minRingFactor:0.72,branchTaperBoost:0.16});
 else layoutTreeVisible('horizontal');
-if(!String(meta.layoutMode).startsWith('radial')) getVisibleNodes().forEach(snapNode);
+// 詰めた間隔が崩れないよう、方眼の半マスに合わせる
+if(!String(meta.layoutMode).startsWith('radial')) getVisibleNodes().forEach(n=>{
+const half=GRID/2, left=n.x-n.w/2, top=n.y-n.h/2;
+n.x+=Math.round(left/half)*half-left; n.y+=Math.floor(top/half)*half-top;
+});
 }
 function getNodeNumberLabel(node, numberMap=null){
 const map=numberMap||getOutlineNumberMap();
@@ -2783,7 +2771,7 @@ return rows;
 // 自動整列では、箱を並べたあと、表を右側へ縦に並べる
 function placeTables(tables,others){
 const b=getNodeBoundsWorld(others);
-const left=b ? Math.ceil(b.right/GRID)*GRID+GRID*3 : 0;
+const left=b ? Math.ceil(b.right/GRID)*GRID+GRID*2 : 0;
 let y=b ? Math.round(b.top/GRID)*GRID : 0;
 [...tables].sort((p,q)=>p.y-q.y).forEach(n=>{ updateNodeMetrics(n); n.x=left+n.w/2; n.y=y+n.h/2; y+=Math.ceil(n.h/GRID)*GRID+GRID*2; });
 }
@@ -3657,11 +3645,11 @@ const up=v=>Math.ceil(v/GRID)*GRID;
 const place=(t,left,top)=>{
 t.n.x=left+t.n.w/2; t.n.y=top+t.n.h/2;
 let y=top;
-t.children.forEach(c=>{ y=place(c,up(left+t.n.w)+GRID*4,y)+GRID; });
+t.children.forEach(c=>{ y=place(c,up(left+t.n.w)+GRID*2,y)+GRID; });
 return Math.max(top+t.n.h,y-GRID);
 };
 const c=lastCanvasBlankWorldPoint||getViewportCenterWorld();
-let left=last ? last.x-last.w/2 : parent ? parent.x+parent.w/2+GRID*4 : c.x;
+let left=last ? last.x-last.w/2 : parent ? parent.x+parent.w/2+GRID*2 : c.x;
 let y=last ? last.y+last.h/2+GRID : parent ? parent.y-parent.h/2 : c.y;
 left=Math.round(left/GRID)*GRID; y=Math.round(y/GRID)*GRID;
 trees.forEach(t=>{ y=up(place(t,left,y))+GRID; });
@@ -3736,7 +3724,7 @@ function placeUnder(n,parentId,aboveId,options={}){
 const above=nb(aboveId), parent=nb(parentId);
 if(!columnLayout() || !(above || parent)) return false;
 [n,above,parent].forEach(x=>x && updateNodeMetrics(x));
-const x=above ? (growsLeft(above) ? above.x+above.w/2-n.w/2 : above.x-above.w/2+n.w/2) : parent.x+parent.w/2+GRID*4+n.w/2;
+const x=above ? (growsLeft(above) ? above.x+above.w/2-n.w/2 : above.x-above.w/2+n.w/2) : parent.x+parent.w/2+GRID*2+n.w/2;
 const top=Math.round((above ? above.y+above.h/2+GRID : parent.y-n.h/2)/GRID)*GRID;
 const dx=x-n.x, dy=top+n.h/2-n.y;
 [n.id,...getDescendantIds(n.id)].forEach(id=>{ nb(id).x+=dx; nb(id).y+=dy; });
@@ -10593,7 +10581,9 @@ fit();
 #corner-tools{position:absolute;z-index:70;left:calc(12px + var(--cut-l,0px));right:calc(12px + var(--cut-r,0px));bottom:calc(16px + var(--cut-b,0px) + env(safe-area-inset-bottom,0px));display:flex;flex-wrap:wrap-reverse;gap:8px;pointer-events:none}
 #corner-tools>button{flex:none;pointer-events:auto}
 @media (pointer:coarse){#app #tb #b-add-table#b-add-table{display:none !important}}
-#pick-start{order:2;height:48px;padding:0 16px 0 12px;display:flex;align-items:center;gap:6px;border:1px solid var(--c-line);border-radius:24px;background:var(--c-card);box-shadow:0 2px 8px rgba(60,45,15,.15);color:var(--c-ink);font:500 14px/1 var(--font-ui-ja);white-space:nowrap;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+#tidy-start{order:3}
+#pick-start{order:2}
+:is(#pick-start,#tidy-start){height:48px;padding:0 16px 0 12px;display:flex;align-items:center;gap:6px;border:1px solid var(--c-line);border-radius:24px;background:var(--c-card);box-shadow:0 2px 8px rgba(60,45,15,.15);color:var(--c-ink);font:500 14px/1 var(--font-ui-ja);white-space:nowrap;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 #pick-layer{position:absolute;z-index:71;inset:0;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 #pick-layer svg{display:block;width:100%;height:100%}
 #pick-layer path{fill:var(--c-focus);fill-opacity:.09;stroke:var(--c-focus);stroke-width:2.5;stroke-dasharray:7 6;stroke-linecap:round;stroke-linejoin:round}
@@ -10601,14 +10591,15 @@ fit();
 #pick-bar>div{display:flex;align-items:center}
 #pick-bar b{flex:1 1 0;text-align:center;font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
 #pick-bar button{flex:1 1 0;min-width:0;height:56px;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:0;border-radius:4px;background:none;color:inherit;font:inherit;white-space:nowrap;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
-#pick-bar button:active,#pick-bar button[aria-expanded=true],#pick-start:active{background:var(--c-hover)}
+#pick-bar button:active,#pick-bar button[aria-expanded=true],#pick-start:active,#tidy-start:active{background:var(--c-hover)}
 #pick-bar button:disabled{opacity:.38}
 #pick-bar button[data-act=delete]{color:var(--c-danger)}
 #pick-bar .pick-tones{border-bottom:1px solid var(--c-line)}
 #pick-bar .pick-tones span{width:32px;height:32px;border-radius:50%;background:var(--tone);border:1px solid var(--tone-edge)}
 #pick-bar .pick-tones button[aria-pressed=true] span{outline:2px solid var(--c-ink);outline-offset:3px}
-:is(#pick-start,#pick-bar) svg{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-:is(#pick-start,#pick-layer,#pick-bar,#pick-bar>div)[hidden]{display:none}
+:is(#pick-start,#tidy-start,#pick-bar) svg{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+:is(#pick-start,#tidy-start,#pick-layer,#pick-bar,#pick-bar>div)[hidden]{display:none}
+@media (max-width:420px){#corner-tools{gap:6px;left:calc(8px + var(--cut-l,0px));right:calc(8px + var(--cut-r,0px))}#corner-tools>button{padding:0 11px 0 8px !important;gap:4px !important;font-size:13px !important}#corner-tools>button svg{width:20px;height:20px}}
 #text-sheet pre{margin:0 0 8px;padding:12px;max-height:min(46dvh,360px);overflow:auto;overscroll-behavior:contain;border-radius:4px;background:var(--c-paper);font:400 14px/1.7 var(--font-ui-ja);white-space:pre-wrap;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
 </style>
 <script id="pick-ui">
@@ -10618,6 +10609,7 @@ const touch=matchMedia('(pointer:coarse)');
 const SVG=(d,extra='')=>`<svg viewBox="0 0 24 24" aria-hidden="true"${extra}>${d}</svg>`;
 const html=t=>{ const d=document.createElement('template'); d.innerHTML=t.trim(); return d.content.firstChild; };
 const start=html(`<button type="button" id="pick-start" hidden>${SVG('<path stroke-dasharray="3 3.4" d="M12 4c5 0 9 2.6 9 6s-4 6-9 6-9-2.600-9-6 4-6 9-6z"/><path d="M7 15.500c-1 2 .5 3.500-1 5.500"/>')}囲んで選択</button>`);
+const tidy=html(`<button type="button" id="tidy-start" hidden>${SVG('<rect x="2.5" y="9" width="6.500" height="6" rx="1"/><rect x="15" y="3" width="6.500" height="5" rx="1"/><rect x="15" y="16" width="6.500" height="5" rx="1"/><path d="M9 12h3M15 5.500h-1.500q-1.500 0-1.500 1.500v10q0 1.500 1.500 1.500H15"/>')}自動整列</button>`);
 const layer=html('<div id="pick-layer" hidden><svg aria-hidden="true"><path d=""/></svg></div>');
 const item=(act,label,d)=>`<button type="button" data-act="${act}">${SVG(d)}${label}</button>`;
 const bar=html(`<div id="pick-bar" role="toolbar" aria-label="囲んで選んだ箱の操作" hidden><div class="pick-tones" role="group" aria-label="箱の色" hidden></div><div class="pick-main"><b role="status"></b>${item('text','テキスト','<path d="M5 6h14M5 11h14M5 16h9"/>')}${item('tone','色','<circle cx="12" cy="7.500" r="4.500"/><circle cx="7.500" cy="15.500" r="4.500"/><circle cx="16.500" cy="15.500" r="4.500"/>')}${item('delete','消す','<path d="M4 6.500h16M9 6.500V4h6v2.500M6 6.500l1 14h10l1-14M10 10.500v6M14 10.500v6"/>')}${item('end','やめる','<path d="M6 6l12 12M18 6L6 18"/>')}</div></div>`);
@@ -10630,10 +10622,10 @@ b.addEventListener('click',()=>{ setTone(tone); sync(); });
 tones.append(b);
 });
 window.picking=false;
-let grab=null;
+let grab=null, lastBlank=null;
 function sync(){
 const busy=window.picking || !touch.matches || !!inlineEdit || !!cellEdit || mode!=='select' || selectedNodeIds.size>0 || !!selectedEdgeId || ep.style.display==='block' || eep.style.display==='block';
-start.hidden=busy;
+start.hidden=busy; tidy.hidden=busy;
 window.syncTableStart?.(busy);
 layer.hidden=!window.picking;
 bar.hidden=!window.picking || !!grab?.on;
@@ -10657,7 +10649,7 @@ renderNow(); sync();
 }
 function begin(){
 stopGlide(); hideWriteSpot(); hideTooltip();
-window.picking=true; showTones=true; tones.hidden=true; points.clear(); trail=null; loop.setAttribute('d','');
+window.picking=true; lastBlank=null; showTones=true; tones.hidden=true; points.clear(); trail=null; loop.setAttribute('d','');
 choose([]);
 }
 function end(){
@@ -10739,25 +10731,32 @@ loop.setAttribute('d','M'+poly.map(v=>v.x.toFixed(1)+' '+v.y.toFixed(1)).join('L
 const ids=[...new Set([...base,...caught(poly)])];
 if(!same(ids)) choose(ids);
 });
-function lift(e){
+function release(e){
 if(!points.delete(e.pointerId)) return;
 if(points.size) return;
 loop.setAttribute('d','');
-const held=grab?.on;
-grab=null;
+const held=grab?.on, blank=lastBlank;
+grab=null; lastBlank=null;
 if(held){ trail=null; endLift(e); sync(); return; }
 if(!many && !moved && trail && e.type==='pointerup'){
 const hit=boxAt(trail[0]);
 if(hit) choose(isSelected(hit.id) ? base.filter(id=>id!==hit.id) : [...base,hit.id]);
+else{
+// 何もないところを続けて2回触れたら、やめる。1回だけなら何も変えない
+const p=trail[0], q=blank;
+if(q && e.timeStamp-q.t<500 && Math.hypot(p.x-q.x,p.y-q.y)<44){ end(); return; }
+lastBlank={...p,t:e.timeStamp};
+}
 }else if(e.type==='pointercancel' && !many && !same(base)) choose(base);
 trail=null;
 sync();
 }
-layer.addEventListener('pointerup',lift);
-layer.addEventListener('pointercancel',lift);
+layer.addEventListener('pointerup',release);
+layer.addEventListener('pointercancel',release);
 ['mousedown','mouseup','click','dblclick','contextmenu','touchstart','touchend'].forEach(t=>layer.addEventListener(t,e=>{ e.stopPropagation(); if(e.cancelable) e.preventDefault(); },{passive:false}));
-[start,bar].forEach(el=>['mousedown','touchstart'].forEach(t=>el.addEventListener(t,e=>e.stopPropagation(),{passive:true})));
-start.addEventListener('click',begin);
+[start,tidy,bar].forEach(el=>['mousedown','touchstart'].forEach(t=>el.addEventListener(t,e=>e.stopPropagation(),{passive:true})));
+start.addEventListener('click',()=>begin());
+tidy.addEventListener('click',()=>document.getElementById('b-auto').click());
 bar.addEventListener('click',e=>{
 switch(e.target.closest('[data-act]')?.dataset.act){
 case 'text': window.showTextSheet(selectionText()); break;
@@ -10796,7 +10795,7 @@ d.showModal();
 copy.focus({preventScroll:true});
 };
 function boot(){
-document.getElementById('corner-tools').append(start);
+document.getElementById('corner-tools').append(start,tidy);
 document.getElementById('cw').append(layer,bar);
 const before=updateQuickbar;
 updateQuickbar=function(){ const r=before.apply(this,arguments); sync(); return r; };
@@ -12288,9 +12287,9 @@ if(phone.matches) $('m-more').lastElementChild.insertBefore(links,$('m-view')); 
 // 幅が足りない画面では、使う回数の少ない2つを「書き出し・読み込み」の中へ
 if(phone.matches) return;
 if(narrow.matches) $('m-out').lastElementChild.append(links,$('b-save-as')); else $('tb').insertBefore($('b-save-as'),$('b-new'));
-// さらに狭ければ、履歴と自動整列を「…」の中へ
-if(tight.matches) $('m-more').lastElementChild.prepend($('b-map-log'),$('b-auto'));
-else{ $('b-edge').after($('b-auto')); $('tb').insertBefore($('b-map-log'),$('m-view')); }
+// さらに狭ければ、履歴を「…」の中へ
+if(tight.matches) $('m-more').lastElementChild.prepend($('b-map-log'));
+else $('tb').insertBefore($('b-map-log'),$('m-view'));
 };
 place();
 [phone,narrow].forEach(m=>m.addEventListener('change',()=>setTimeout(place)));
