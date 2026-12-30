@@ -3263,7 +3263,7 @@ const l=(inlineEdit ? inlineEdit.sub : waitingSubId()===n.id) ? getCardLayout(n)
 const p=toW(n.x-n.w/2+NODE_INNER_PAD_X,n.y-n.h/2+NODE_INNER_PAD_X+(l ? l.rows*l.row : 0));
 inlineEl.style.transform=`translate(${p.x}px,${p.y}px) scale(${vs})`;
 }
-function revealInlineEditor(){ revealNode(inlineEdit.id); }
+function revealInlineEditor(){ if(!window.writingUnsettled?.()) revealNode(inlineEdit.id); }
 function revealNode(id){
 const n=nb(id);
 const b=getScreenNodeBounds(n);
@@ -9923,7 +9923,7 @@ body,#app{height:100dvh !important}
 #m-more .tb-menu>summary{display:flex !important;justify-content:space-between;width:100%}
 #m-more .tb-menu>.tb-pop{position:static;width:auto;min-width:0;padding:0 0 0 12px;border:0;box-shadow:none;background:none}
 #m-more .tb-key{display:none}
-#cw #quickbar{left:8px !important;right:8px !important;top:auto !important;bottom:8px !important;width:auto !important;max-width:none !important;padding:4px !important;overflow:visible !important}
+#cw #quickbar{left:calc(8px + var(--cut-l,0px)) !important;right:calc(8px + var(--cut-r,0px)) !important;top:auto !important;bottom:calc(8px + var(--cut-b,0px)) !important;width:auto !important;max-width:none !important;padding:4px !important;overflow:visible !important}
 #cw #quickbar button{min-height:48px !important;height:48px !important;min-width:0 !important;max-width:none !important;padding:0 4px !important;font-size:14px !important;overflow:visible !important;text-overflow:clip !important}
 #cw #quickbar button{display:flex;align-items:center;justify-content:center}
 #cw #quickbar>button{flex:1 1 0 !important;flex-direction:column;gap:3px;height:56px !important;min-height:56px !important;padding:0 !important;font-size:12px !important;line-height:1.2 !important}
@@ -10445,7 +10445,37 @@ sheet.style.transform=`translateY(${Math.round(view.offsetTop+view.height-HEIGHT
 }
 // キーボードが上がりきるまで隠しておき、下の端から飛び上がって見えないようにする。キーボードが出ない端末では少し待って出す
 let riseTimer=null;
-const showIn=ms=>{ clearTimeout(riseTimer); riseTimer=setTimeout(()=>document.body.classList.remove('keyboard-rising'),ms); };
+const showIn=ms=>{ clearTimeout(riseTimer); riseTimer=setTimeout(()=>{ document.body.classList.remove('keyboard-rising'); if(!sheet.hidden) centerWriting(); },ms); };
+// 書き始めた箱を、上のバーと入力欄のあいだの真ん中に置く。書いている間は、隠れそうなときだけ動かす
+let settled=false, slide=0;
+window.writingUnsettled=()=>writing() && !settled;
+function centerWriting(){
+settled=true;
+if(!writing()) return;
+const e=inlineEdit, b=getScreenNodeBounds(nb(e.id)), seen=window.writingArea(), m=24;
+let dx=0;
+if(e.fresh && !edges.some(x=>x.from===e.id || x.to===e.id)) dx=(cw.clientWidth-b.w)/2-b.x;
+else{
+if(b.x+b.w>cw.clientWidth-m) dx-=Math.min(b.x+b.w-cw.clientWidth+m,Math.max(0,b.x-m));
+if(b.x+dx<m) dx=m-b.x;
+}
+const room=seen.bottom-seen.top;
+const y=b.h+m*2<=room ? seen.top+(room-b.h)/2 : e.sub ? seen.bottom-m-b.h : seen.top+m;
+glideBy(dx,y-b.y);
+}
+function glideBy(dx,dy){
+cancelAnimationFrame(slide);
+if(Math.hypot(dx,dy)<1) return;
+const time=matchMedia('(prefers-reduced-motion:reduce)').matches ? 1 : 180, from=performance.now();
+let done=0;
+const step=now=>{
+const t=Math.min(1,Math.max(0,(now-from)/time)), to=1-(1-t)**3;
+vx+=dx*(to-done); vy+=dy*(to-done); done=to;
+applyT();
+if(t<1 && inlineEdit) slide=requestAnimationFrame(step);
+};
+slide=requestAnimationFrame(step);
+}
 function waitForKeyboard(){
 if(!sheet.hidden || view.height*view.scale<innerHeight*.8) return;
 document.body.classList.add('keyboard-rising');
@@ -10463,7 +10493,7 @@ fit(titleBox); fit(subBox); placeSheet();
 if(moving) return true;
 current().focus({preventScroll:true});
 if(!inlineEdit.sub) titleBox.select();
-revealInlineEditor();
+if(!document.body.classList.contains('keyboard-rising')) centerWriting();
 return true;
 };
 // ページを開いた直後の最初のタップで、キーボードを出し直す
@@ -10511,19 +10541,55 @@ const top=cw.getBoundingClientRect().top;
 return {top:Math.max(0,view.offsetTop-top),bottom:Math.min(cw.clientHeight,view.offsetTop+view.height-HEIGHT-GAP-sheet.offsetHeight-top)};
 };
 const open=openInlineEditor, close=closeInlineEditor;
-openInlineEditor=function(){ const r=open.apply(this,arguments); sync(); return r; };
-closeInlineEditor=function(){ const r=close.apply(this,arguments); if(!moving){ sheet.hidden=true; sync(); } return r; };
+openInlineEditor=function(){ const r=open.apply(this,arguments); sync(); if(sheet.hidden && writing()){ settled=true; revealInlineEditor(); } return r; };
+closeInlineEditor=function(){ const r=close.apply(this,arguments); if(!moving){ sheet.hidden=true; settled=false; sync(); } return r; };
 inlineEl.addEventListener('input',sync);
 view.addEventListener('scroll',sync);
-view.addEventListener('resize',()=>{ sync(); if(writing()) revealInlineEditor(); if(document.body.classList.contains('keyboard-rising')) showIn(50); });
+let lastHeight=view.height;
+view.addEventListener('resize',()=>{
+const jump=Math.abs(view.height-lastHeight)>100;
+lastHeight=view.height;
+sync();
+if(document.body.classList.contains('keyboard-rising')) showIn(50);
+else if(writing()){ if(jump) centerWriting(); else revealInlineEditor(); }
+});
+})();
+</script>
+<script id="seen-area">
+// iPhoneは、キーボードを閉じた直後やページが拡大されたとき、見えている範囲がページより小さくなる。はみ出した分だけ、紙の上のボタンを内側へ寄せる
+(function(){
+'use strict';
+const view=window.visualViewport;
+if(!view || !matchMedia('(pointer:coarse)').matches) return;
+const cuts={'--cut-l':0,'--cut-r':0,'--cut-b':0};
+const typing=()=>/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName||'');
+function fit(){
+const r=cw.getBoundingClientRect(), off=typing();
+const now={'--cut-l':view.offsetLeft-r.left,'--cut-r':r.right-view.offsetLeft-view.width,'--cut-b':r.bottom-view.offsetTop-view.height};
+for(const k in now){
+const v=off ? 0 : Math.max(0,Math.round(now[k]));
+if(v!==cuts[k]){ cuts[k]=v; cw.style.setProperty(k,v+'px'); }
+}
+}
+// キーボードのために上へずれたページが、閉じたあとも戻らないことがある
+function settle(){
+if(!typing() && view.scale<1.01 && (scrollX || scrollY)) scrollTo(0,0);
+fit();
+}
+view.addEventListener('resize',fit);
+view.addEventListener('scroll',fit);
+window.addEventListener('resize',fit);
+document.addEventListener('focusin',fit);
+document.addEventListener('focusout',()=>{ setTimeout(settle,60); setTimeout(settle,400); });
+fit();
 })();
 </script>
 <style id="pick-style">
-#pick-start{position:absolute;z-index:70;right:12px;bottom:calc(16px + env(safe-area-inset-bottom,0px));height:48px;padding:0 16px 0 12px;display:flex;align-items:center;gap:6px;border:1px solid var(--c-line);border-radius:24px;background:var(--c-card);box-shadow:0 2px 8px rgba(60,45,15,.15);color:var(--c-ink);font:500 14px/1 var(--font-ui-ja);white-space:nowrap;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+#pick-start{position:absolute;z-index:70;right:calc(12px + var(--cut-r,0px));bottom:calc(16px + var(--cut-b,0px) + env(safe-area-inset-bottom,0px));height:48px;padding:0 16px 0 12px;display:flex;align-items:center;gap:6px;border:1px solid var(--c-line);border-radius:24px;background:var(--c-card);box-shadow:0 2px 8px rgba(60,45,15,.15);color:var(--c-ink);font:500 14px/1 var(--font-ui-ja);white-space:nowrap;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 #pick-layer{position:absolute;z-index:71;inset:0;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 #pick-layer svg{display:block;width:100%;height:100%}
 #pick-layer path{fill:var(--c-focus);fill-opacity:.09;stroke:var(--c-focus);stroke-width:2.5;stroke-dasharray:7 6;stroke-linecap:round;stroke-linejoin:round}
-#pick-bar{position:absolute;z-index:72;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));max-width:480px;margin:auto;box-sizing:border-box;padding:4px;background:var(--c-card);border:1px solid var(--c-line);border-radius:6px;box-shadow:0 2px 8px rgba(60,45,15,.12);color:var(--c-ink);font:500 12px/1.2 var(--font-ui-ja)}
+#pick-bar{position:absolute;z-index:72;left:calc(8px + var(--cut-l,0px));right:calc(8px + var(--cut-r,0px));bottom:calc(8px + var(--cut-b,0px) + env(safe-area-inset-bottom,0px));max-width:480px;margin:auto;box-sizing:border-box;padding:4px;background:var(--c-card);border:1px solid var(--c-line);border-radius:6px;box-shadow:0 2px 8px rgba(60,45,15,.12);color:var(--c-ink);font:500 12px/1.2 var(--font-ui-ja)}
 #pick-bar>div{display:flex;align-items:center}
 #pick-bar b{flex:1 1 0;text-align:center;font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
 #pick-bar button{flex:1 1 0;min-width:0;height:56px;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:0;border-radius:4px;background:none;color:inherit;font:inherit;white-space:nowrap;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
@@ -10733,7 +10799,7 @@ if(document.readyState==='loading') document.addEventListener('DOMContentLoaded'
 </script>
 <style id="table-ui-style">
 .table-card [data-cell]{cursor:cell}
-#table-start{position:absolute;z-index:70;left:12px;bottom:calc(16px + env(safe-area-inset-bottom,0px));height:48px;padding:0 18px 0 12px;display:flex;align-items:center;gap:6px;border:1px solid var(--c-line);border-radius:24px;background:var(--c-card);box-shadow:0 2px 8px rgba(60,45,15,.15);color:var(--c-ink);font:500 14px/1 var(--font-ui-ja);white-space:nowrap;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+#table-start{position:absolute;z-index:70;left:calc(12px + var(--cut-l,0px));bottom:calc(16px + var(--cut-b,0px) + env(safe-area-inset-bottom,0px));height:48px;padding:0 18px 0 12px;display:flex;align-items:center;gap:6px;border:1px solid var(--c-line);border-radius:24px;background:var(--c-card);box-shadow:0 2px 8px rgba(60,45,15,.15);color:var(--c-ink);font:500 14px/1 var(--font-ui-ja);white-space:nowrap;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 .table-grip[data-grip^=col]{cursor:col-resize}
 .table-grip[data-grip^=row]{cursor:row-resize}
 .table-grip[data-grip=all]{cursor:nwse-resize}
@@ -10748,7 +10814,7 @@ if(document.readyState==='loading') document.addEventListener('DOMContentLoaded'
 #fit-view{position:absolute;z-index:40;left:12px;bottom:12px;width:40px;height:40px;padding:0;display:grid;place-items:center;border:1px solid var(--c-line);border-radius:6px;background:var(--c-card);box-shadow:0 2px 8px rgba(60,45,15,.12);color:var(--c-ink);cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 #fit-view:hover{background:var(--c-hover)}
 #fit-view svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-@media (pointer:coarse){#fit-view{bottom:calc(76px + env(safe-area-inset-bottom,0px));width:48px;height:48px;border-radius:24px}#fit-view svg{width:22px;height:22px}}
+@media (pointer:coarse){#fit-view{left:calc(12px + var(--cut-l,0px));bottom:calc(76px + var(--cut-b,0px) + env(safe-area-inset-bottom,0px));width:48px;height:48px;border-radius:24px}#fit-view svg{width:22px;height:22px}}
 :is(body.writing-by-touch,body:has(#pick-bar:not([hidden]))) #fit-view{display:none}
 #table-start:active{background:var(--c-hover)}
 :is(#table-start,#cell-panel,#cell-edit) svg{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
