@@ -10188,8 +10188,11 @@ const n=selectedNodeIds.size===1 && nb([...selectedNodeIds][0]);
 if(!n || n.table || !window.glideBy){ revealAboveBar(); return; }
 const b=getScreenNodeBounds(n), m=24, low=bar.offsetTop-(tones.hidden ? 0 : tones.offsetHeight+6)-m-b.h;
 // 左下の丸いボタンに重なる箱も、隠れているとみなす
-const f=$('fit-view'), c=f?.offsetParent && f.getBoundingClientRect(), o=cw.getBoundingClientRect();
-const under=c && b.x<c.right-o.left+8 && b.x+b.w>c.left-o.left-8 && b.y<c.bottom-o.top && b.y+b.h>c.top-o.top-8;
+const o=cw.getBoundingClientRect();
+const under=[$('fit-view'),...$('corner-tools').children].some(f=>{
+const c=f?.offsetParent && f.getBoundingClientRect();
+return c && b.x<c.right-o.left+8 && b.x+b.w>c.left-o.left-8 && b.y<c.bottom-o.top && b.y+b.h>c.top-o.top-8;
+});
 if(b.y<=low && !under) return;
 const x=Math.max(m,(cw.clientWidth-b.w)/2), y=Math.max(m,Math.min(low,innerHeight/3-cw.getBoundingClientRect().top-b.h/2));
 window.glideBy(x-b.x,y-b.y);
@@ -10215,7 +10218,7 @@ clearTimeout(revealTimer);
 if(fresh) setBarMore(false);
 if(!phone.matches) return;
 // 出た直後のバーが、箱への2回目のタップを横取りしないようにする
-if(fresh){ bar.style.pointerEvents='none'; clearTimeout(barLock); barLock=setTimeout(()=>{ bar.style.pointerEvents=''; },500); }
+if(fresh){ const corner=$('corner-tools'); bar.style.pointerEvents='none'; corner.classList.add('wait'); clearTimeout(barLock); barLock=setTimeout(()=>{ bar.style.pointerEvents=''; corner.classList.remove('wait'); },500); }
 // 指が離れたらすぐ動かす。書き終えた・動かし終えた箱は、その場に置いたままにする
 const go=()=>{ if(touchPoints.size || drag){ revealTimer=setTimeout(go,40); return; } if(stay) revealAboveBar(); else bringUp(); };
 revealTimer=setTimeout(go,40);
@@ -10724,6 +10727,14 @@ fit();
 #corner-tools>button svg .fill{fill:currentColor;stroke:none}
 #corner-tools>button:active{background:var(--key);filter:brightness(.86);transform:scale(.95)}
 #corner-tools>button[hidden]{display:none}
+/* 箱を選んでいる間は、下のメニューの上、全体表示の右に並べる。色や「その他」を開いたら場所をゆずる */
+@media (max-width:600px),(max-height:480px) and (pointer:coarse){
+#cw:has(#quickbar:not([style*="display: none"])) #corner-tools{left:calc(68px + var(--cut-l,0px));bottom:calc(82px + var(--cut-b,0px))}
+#cw:has(#quickbar.resting:not([style*="display: none"])) #corner-tools{opacity:.35}
+#cw:has(#quickbar.resting:not([style*="display: none"])) #corner-tools>button,#corner-tools.wait>button{pointer-events:none}
+#cw:has(#quickbar:not([style*="display: none"]) :is(#qb-tones,#qb-more-pop):not([hidden])) #corner-tools,#cw:has(#cell-panel:not([hidden])) #corner-tools{visibility:hidden}
+body:has(#quickbar:not([style*="display: none"])) #toast{bottom:calc(154px + env(safe-area-inset-bottom,0px)) !important}
+}
 #text-sheet pre{margin:0 0 8px;padding:12px;max-height:min(46dvh,360px);overflow:auto;overscroll-behavior:contain;border-radius:4px;background:var(--c-paper);font:400 14px/1.7 var(--font-ui-ja);white-space:pre-wrap;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
 </style>
 <script id="pick-ui">
@@ -10748,7 +10759,7 @@ tones.append(b);
 window.picking=false;
 let grab=null, lastBlank=null;
 function sync(){
-const busy=window.picking || !touch.matches || !!inlineEdit || !!cellEdit || mode!=='select' || selectedNodeIds.size>0 || !!selectedEdgeId || ep.style.display==='block' || eep.style.display==='block';
+const busy=window.picking || !touch.matches || !!inlineEdit || !!cellEdit || mode!=='select' || ep.style.display==='block' || eep.style.display==='block';
 start.hidden=busy; tidy.hidden=busy;
 window.syncTableStart?.(busy);
 layer.hidden=!window.picking;
@@ -11761,7 +11772,7 @@ const p=toW(a.n.x-a.n.w/2,a.n.y-a.n.h/2), end=p.y+a.n.h*vs, top=p.y-(oneLine(a.n
 tools.style.visibility=end<0 || p.y>H || p.x>W || p.x+a.n.w*vs<0 ? 'hidden' : 'visible';
 // 書いている間は、入力欄とキーボードも避ける
 const paper=cw.getBoundingClientRect(), docked=cellEdit && box.classList.contains('docked'), r=cellEdit && box.getBoundingClientRect();
-const low=(docked ? r.top-paper.top : barOn && phone.matches ? bar.offsetTop : H)-h-8;
+const corner=document.getElementById('corner-tools'), low=(docked ? r.top-paper.top : barOn && phone.matches ? (corner.offsetHeight ? Math.min(bar.offsetTop,corner.offsetTop) : bar.offsetTop) : H)-h-8;
 const high=8+(docked && view ? Math.max(0,view.offsetTop-paper.top) : 0);
 // 続けて押せるよう、押したあとは紙が動くまで同じ場所に置く
 if(pin && pin.at===viewKey() && pin.y+h<=top) return;
