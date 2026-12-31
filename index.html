@@ -2989,7 +2989,7 @@ const edgeEls=new Map();
 [...EL.children].forEach(el=>edgeEls.set(el.dataset.eid,el));
 const sourceId=drag.primaryId && ids.has(drag.primaryId) ? drag.primaryId : drag.ids[drag.ids.length-1];
 const blocked=new Set([sourceId,...ids,...[...ids].flatMap(id=>getDescendantIds(id)),...(drag.originals||[])]);
-quickbar.style.display='none';
+if(!window.keepBarWhileDragging?.()) quickbar.style.display='none';
 hideTooltip();
 drag.ids.forEach(id=>{ const el=nodeEls.get(id); if(el) NL.appendChild(el); });
 dragCache={
@@ -5202,8 +5202,10 @@ function moveLift(e){
 lift.x=e.clientX;
 lift.y=e.clientY;
 if(!lift.moved){
-if(Math.hypot(lift.x-lift.startX,lift.y-lift.startY)<3) return;
+// 指先のぶれは、ただのタップとして扱う
+if(Math.hypot(lift.x-lift.startX,lift.y-lift.startY)<10) return;
 lift.moved=true;
+if(drag){ const rb=sv.getBoundingClientRect(); drag.startMouse=toS(lift.startX+(lift.x-lift.startX)*.5-rb.left,lift.startY+(lift.y-lift.startY)*.5-rb.top); }
 lift.frame=requestAnimationFrame(panAtEdge);
 }
 canvasMove({clientX:lift.x,clientY:lift.y});
@@ -9949,6 +9951,8 @@ body,#app{height:100dvh !important}
 #quickbar svg{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 #quickbar svg .new{stroke:var(--sf-orange,#a8481c);stroke-width:2.4}
 #quickbar svg .dot{stroke:var(--c-sub);stroke-width:1.2}
+#cw #quickbar{transition:opacity .15s}
+#cw #quickbar.resting{opacity:.35;pointer-events:none !important}
 #cw #qb-more-pop button{gap:12px}
 @media (max-width:360px){#cw #quickbar>button{font-size:11px !important}}
 #cw #qb-more-pop button svg{width:22px;height:22px}
@@ -10163,7 +10167,7 @@ if(icon) b.insertAdjacentHTML('afterbegin',`<svg viewBox="0 0 24 24" aria-hidden
 setFace(moreButton,'その他','qb-more');
 BAR_ICONS['qb-cell-tone']=BAR_ICONS['qb-color'];
 const BAR_MAIN=['qb-edit','qb-child','qb-sibling','qb-color','qb-delete'];
-let barKey='',heldKey='',revealTimer=null;
+let barKey='',heldKey='',revealTimer=null,barLock=null;
 const pickedKey=()=>selectedEdgeId ? 'e:'+selectedEdgeId : selectedNodeIds.size ? 'n:'+[...selectedNodeIds].join() : '';
 // 下の操作に隠れた箱は、2回押しを待ってから見える位置まで紙を動かす
 function revealAboveBar(){
@@ -10179,7 +10183,10 @@ if(!phone.matches || bar.style.display==='none' || touchPoints.size || drag || i
 const n=selectedNodeIds.size===1 && nb([...selectedNodeIds][0]);
 if(!n || n.table || !window.glideBy){ revealAboveBar(); return; }
 const b=getScreenNodeBounds(n), m=24, low=bar.offsetTop-(tones.hidden ? 0 : tones.offsetHeight+6)-m-b.h;
-if(b.y<=low+m-12) return;
+// 左下の丸いボタンに重なる箱も、隠れているとみなす
+const f=$('fit-view'), c=f?.offsetParent && f.getBoundingClientRect(), o=cw.getBoundingClientRect();
+const under=c && b.x<c.right-o.left+8 && b.x+b.w>c.left-o.left-8 && b.y<c.bottom-o.top && b.y+b.h>c.top-o.top-8;
+if(b.y<=low && !under) return;
 const x=Math.max(m,(cw.clientWidth-b.w)/2), y=Math.max(m,Math.min(low,innerHeight/3-cw.getBoundingClientRect().top-b.h/2));
 window.glideBy(x-b.x,y-b.y);
 lifted={id:n.id,at:lastNodeClick.time};
@@ -10195,19 +10202,19 @@ lastNodeClick={id:null,time:0};
 openEp(up.id);
 },true);
 function settleBar(){
-const key=pickedKey();
-if(key===barKey) return;
-barKey=key;
-// 書き終えた・動かし終えた箱は、その場に置いたままにする
-const stay=key===heldKey;
+const key=pickedKey(), stay=!!heldKey && key===heldKey;
 heldKey='';
-setBarMore(false);
+if(key===barKey && !stay) return;
+const fresh=key!==barKey;
+barKey=key;
 clearTimeout(revealTimer);
+if(fresh) setBarMore(false);
 if(!phone.matches) return;
 // 出た直後のバーが、箱への2回目のタップを横取りしないようにする
-bar.style.pointerEvents='none';
-setTimeout(()=>{ bar.style.pointerEvents=''; },350);
-revealTimer=setTimeout(stay ? revealAboveBar : bringUp,stay ? 560 : 360);
+if(fresh){ bar.style.pointerEvents='none'; clearTimeout(barLock); barLock=setTimeout(()=>{ bar.style.pointerEvents=''; },500); }
+// 指が離れたらすぐ動かす。書き終えた・動かし終えた箱は、その場に置いたままにする
+const go=()=>{ if(touchPoints.size || drag){ revealTimer=setTimeout(go,40); return; } if(stay) revealAboveBar(); else bringUp(); };
+revealTimer=setTimeout(go,40);
 }
 phone.addEventListener('change',()=>{ placeToolbar(); barKey=''; updateQuickbar(); });
 const previousRun=runQuickbarAction;
@@ -10234,10 +10241,10 @@ window.addEventListener('keydown',e=>{ if(lastPointerType!=='touch' && !/^(Shift
 const setStyle=(el,k,v)=>{ if(el.style[k]!==v) el.style[k]=v; };
 const setAttr=(el,k,v)=>{ if(el.getAttribute(k)!==v) el.setAttribute(k,v); };
 updateQuickbar=function(){
-// 箱を押さえている間は、動かし始めるまでメニューを出したままにする
-if(lift && !drag?.moved && bar.style.display!=='none') return;
-// 箱を動かし始めるとメニューは隠れる。離したあとは、箱を置いた場所に残す
-if(barKey && bar.style.display==='none') heldKey=pickedKey();
+// スマホでは、箱を押さえている間も動かしている間も、メニューを消さずに薄くするだけにする
+const moving=!!drag?.moved;
+bar.classList.toggle('resting',phone.matches && moving);
+if(phone.matches && (lift || moving)){ if(moving) heldKey=pickedKey(); return; }
 const config=(!byPointer || window.picking || window.sizingTable || inlineEdit || cellEdit || ep.style.display==='block' || eep.style.display==='block' || mode==='edge' || drag?.moved || lift) ? [] : getQuickbarConfig();
 if(!config.length || !soleTable()) window.closeTablePanel?.();
 if(!config.length){ setStyle(bar,'display','none'); setAttr(bar,'aria-hidden','true'); barKey=''; heldKey=pickedKey(); clearTimeout(revealTimer); setBarMore(false); setTonesOpen(false); return; }
@@ -10268,6 +10275,7 @@ syncTones();
 placeQuickbar();
 settleBar();
 };
+window.keepBarWhileDragging=()=>{ if(!phone.matches) return false; heldKey=pickedKey(); bar.classList.add('resting'); return true; };
 window.placeQuickbar=function(){
 if(bar.style.display==='none') return;
 if(phone.matches){ bar.style.visibility='visible'; return; }
@@ -10632,8 +10640,8 @@ function fit(){
 const r=cw.getBoundingClientRect(), off=typing();
 const now={'--cut-l':view.offsetLeft-r.left,'--cut-r':r.right-view.offsetLeft-view.width,'--cut-b':r.bottom-view.offsetTop-view.height};
 for(const k in now){
-// キーボードが閉じきるまでの高さは数えない（下のボタンが一度跳ね上がって見える）
-const closing=k==='--cut-b' && now[k]>120 && performance.now()-leftAt<700;
+// キーボードが閉じきるまでの大きさは数えない（下のボタンが揺れて見える）
+const closing=performance.now()-leftAt<700;
 const v=off || closing ? 0 : Math.max(0,Math.round(now[k]));
 if(v!==cuts[k]){ cuts[k]=v; cw.style.setProperty(k,v+'px'); }
 }
