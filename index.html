@@ -10657,7 +10657,7 @@ cw.append(Object.assign(document.createElement('div'),{id:'corner-tools'}));
 // 公開した日時。サーバーが返す更新日時を使うので、手で書き換えなくてよい
 (()=>{
 const d=new Date(document.lastModified), p=v=>String(v).padStart(2,'0');
-if(!isNaN(d)) cw.append(Object.assign(document.createElement('div'),{id:'page-stamp',textContent:`更新 ${d.getFullYear()}/${d.getMonth()+1}/${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())}`}));
+if(!isNaN(d)) cw.append(Object.assign(document.createElement('div'),{id:'page-stamp',textContent:'ver.'+[d.getFullYear()%100,d.getMonth()+1,d.getDate(),d.getHours(),d.getMinutes()].map(p).join('')}));
 })();
 </script>
 <script id="seen-area">
