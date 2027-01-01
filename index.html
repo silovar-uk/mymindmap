@@ -12961,55 +12961,46 @@ window.askFrom=button=>{ if(pop.hidden) open(button); else close(); };
 #corner-tools>#clock-start:is(:hover,:active,[aria-expanded=true]){background:var(--c-hover)}
 #corner-tools>#clock-start svg{width:20px;height:20px;stroke-width:1.8}
 }
-#clock{position:absolute;z-index:69;left:0;top:0;width:172px;height:190px;pointer-events:none;color:var(--c-ink);font-family:var(--font-ui-ja);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+#clock{position:absolute;z-index:69;left:0;top:0;width:156px;height:156px;border-radius:50%;touch-action:none;cursor:grab;color:var(--c-ink);font-family:var(--font-ui-ja);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 #clock[hidden]{display:none}
 #clock.go{transition:transform .28s cubic-bezier(.2,.9,.3,1)}
-#clock>*{position:absolute;pointer-events:auto;touch-action:none}
+#clock>*{position:absolute;pointer-events:none}
 #clock>:not(.face){z-index:3}
-#clock .face{left:8px;top:32px;width:156px;height:156px;border-radius:50%;cursor:grab}
+#clock .face{inset:0}
 #clock .face svg{display:block;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 3px 6px rgba(30,25,50,.35))}
-#clock .left{left:50%;top:68px;transform:translateX(-50%);min-width:58px;box-sizing:border-box;padding:0 6px;border-radius:4px;background:#fff;color:#1d2233;font-size:15px;font-weight:700;line-height:22px;font-variant-numeric:tabular-nums;text-align:center;pointer-events:none}
+#clock .left{left:50%;top:36px;transform:translateX(-50%);min-width:58px;box-sizing:border-box;padding:0 6px;border-radius:4px;background:#fff;color:#1d2233;font-size:15px;font-weight:700;line-height:22px;font-variant-numeric:tabular-nums;text-align:center}
 #clock .left.rest{color:#6a6f86}
 #clock.end .left{color:#9a2a18}
-#clock .lcd{left:50%;top:122px;transform:translateX(-50%);display:grid;place-items:center;width:88px;height:40px;box-sizing:border-box;border-radius:5px;background:var(--lcd);color:var(--lcd-ink);cursor:pointer}
+#clock .lcd{left:50%;top:90px;transform:translateX(-50%);display:grid;place-items:center;width:88px;height:40px;box-sizing:border-box;border-radius:5px;background:var(--lcd);color:var(--lcd-ink)}
 #clock .lcd:not(.on) svg{opacity:.6}
 #clock .lcd svg{display:block;width:64px;height:24px;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;overflow:visible}
 #clock .lcd .off{stroke-opacity:.09}
-#clock button{top:0;display:grid;place-items:center;box-sizing:border-box;width:48px;height:48px;padding:0;border:1px solid var(--c-line);border-radius:50%;background:var(--c-card);color:var(--c-ink);font:700 14px/1 var(--font-ui-ja);box-shadow:0 2px 6px rgba(60,45,15,.22);cursor:pointer}
-#clock button[hidden]{display:none}
-#clock button:active{background:var(--c-hover)}
-:is(#clock button,#clock-pop) svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-:is(#clock button,#clock-pop) .f{fill:currentColor}
-#clock .run{left:0}
-#clock .zero{left:0;top:auto;bottom:-6px}
-#clock .five{right:0;border-color:transparent;background:var(--hand);color:var(--on-hand)}
-#clock .five:active{background:var(--hand);filter:brightness(.88)}
-#clock .fly{left:50%;top:22px;z-index:4;padding:0 6px;border-radius:4px;background:var(--hand);color:var(--on-hand);font-size:14px;line-height:22px;font-weight:700;white-space:nowrap;pointer-events:none;animation:clock-fly .7s ease-out forwards}
+#clock-pop svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#clock-pop .f{fill:currentColor}
+#clock .fly{left:50%;top:4px;z-index:4;padding:0 6px;border-radius:4px;background:var(--hand);color:var(--on-hand);font-size:14px;line-height:22px;font-weight:700;white-space:nowrap;pointer-events:none;animation:clock-fly .7s ease-out forwards}
 @keyframes clock-fly{from{transform:translate(-50%,0)}to{transform:translate(-50%,-26px);opacity:0}}
-/* スマホでは小さく。押せる範囲は見た目より広く取る */
+/* スマホでは小さく */
 @media (pointer:coarse){
-#clock{width:124px;height:128px}
-#clock .face{left:12px;top:28px;width:100px;height:100px}
-#clock .left{top:45px;min-width:44px;padding:0 4px;font-size:13px;line-height:18px}
-#clock .lcd{top:86px;width:62px;height:25px;border-radius:4px}
+#clock{width:100px;height:100px}
+#clock .left{top:17px;min-width:44px;padding:0 4px;font-size:13px;line-height:18px}
+#clock .lcd{top:58px;width:62px;height:25px;border-radius:4px}
 #clock .lcd svg{width:46px;height:16px}
-#clock button{width:40px;height:40px;font-size:13px}
-#clock button::after{content:'';position:absolute;inset:-5px;border-radius:50%}
-#clock button svg{width:19px;height:19px}
-#clock .zero{left:-8px;bottom:-10px;width:36px;height:36px}
 }
 /* 書いている間は、後ろの箱を見えるようにして押せなくする */
-body.writing-by-touch #clock{opacity:.25}
-body.writing-by-touch #clock>*{pointer-events:none}
+body.writing-by-touch #clock{opacity:.25;pointer-events:none}
 #clock-pop{position:fixed;z-index:80;box-sizing:border-box;width:272px;padding:8px;border:1px solid var(--c-line);border-radius:6px;background:var(--c-card);box-shadow:0 2px 8px rgba(60,45,15,.2);color:var(--c-ink)}
 #clock-pop[hidden]{display:none}
+#clock-pop section+section{margin-top:8px;padding-top:8px;border-top:1px solid var(--c-line)}
+#clock-pop h3{display:flex;align-items:baseline;gap:8px;margin:0 4px 6px;font:700 13px/20px var(--font-ui-ja)}
+#clock-pop h3 span{font-size:16px;font-variant-numeric:tabular-nums}
 #clock-pop div{display:flex;gap:6px}
 #clock-pop div+div{margin-top:6px}
 #clock-pop button{flex:1 1 0;min-width:0;height:48px;padding:0;border:1px solid var(--c-line);border-radius:4px;background:none;color:inherit;font:700 16px/1 var(--font-ui-ja);cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 #clock-pop button:is(:hover,:active){background:var(--c-hover)}
 #clock-pop button:disabled{opacity:.38}
-#clock-pop .act button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border-color:transparent;font-size:10px}
-:is(#clock,#clock-pop) :focus-visible,#clock-start:focus-visible{outline:2px solid var(--c-focus);outline-offset:2px}
+#clock-pop .act button{display:flex;align-items:center;justify-content:center;gap:4px;height:44px;font-size:12px;white-space:nowrap}
+#clock-pop .act button.main{border-color:var(--c-on);background:var(--c-on);color:var(--c-on-ink)}
+:is(#clock,#clock-pop button):focus-visible,#clock-start:focus-visible{outline:2px solid var(--c-focus);outline-offset:2px}
 @media (max-width:600px),(max-height:480px) and (pointer:coarse){#cw:has(#quickbar:not([style*="display: none"])) #corner-tools>#clock-start{display:none}}
 @media (prefers-reduced-motion:reduce){#clock.go{transition:none}#clock .fly{display:none}}
 </style>
@@ -13067,8 +13058,9 @@ x+=13;
 return `<svg viewBox="0 0 ${x-3} 18" aria-hidden="true"><g transform="skewX(-5) translate(1)">${out}</g></svg>`;
 }
 
-const el=html(`<div id="clock" role="group" aria-label="時間" hidden><div class="face" role="button" tabindex="0" data-do="set" aria-label="残り時間を変える"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="49" fill="var(--face)" stroke="#fff" stroke-opacity=".5" stroke-width="1"/><path class="all" fill="#fff" fill-opacity=".2"/><path class="now" fill="var(--hand)"/><path d="${ticks}" stroke="#fff" stroke-opacity=".85" stroke-width="1.800" stroke-linecap="round"/><circle cx="50" cy="50" r="3.500" fill="#fff"/></svg></div><b class="left"></b><div class="lcd" role="button" tabindex="0" data-do="run"></div><button type="button" class="run" data-do="run"></button><button type="button" class="five" data-do="five" aria-label="残りを5分ふやす">＋5</button><button type="button" class="zero" data-do="zero" aria-label="経過を0に戻す">${ico(ICON.again)}</button></div>`);
-const pop=html(`<div id="clock-pop" role="group" aria-label="残り時間" hidden><div>${[-5,-1,1,5].map(m=>`<button type="button" data-add="${m}" aria-label="${Math.abs(m)}分${m>0?'ふやす':'へらす'}">${m>0?'＋':'−'}${Math.abs(m)}</button>`).join('')}</div><div class="act"><button type="button" data-do="hold"></button><button type="button" data-do="again">${ico(ICON.again)}最初から</button><button type="button" data-do="clear">${ico(ICON.zero)}0にする</button></div></div>`);
+const el=html(`<div id="clock" role="button" tabindex="0" aria-haspopup="true" aria-controls="clock-pop" aria-label="時間のメニュー" hidden><div class="face"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="49" fill="var(--face)" stroke="#fff" stroke-opacity=".5" stroke-width="1"/><path class="all" fill="#fff" fill-opacity=".2"/><path class="now" fill="var(--hand)"/><path d="${ticks}" stroke="#fff" stroke-opacity=".85" stroke-width="1.800" stroke-linecap="round"/><circle cx="50" cy="50" r="3.500" fill="#fff"/></svg></div><b class="left"></b><div class="lcd"></div></div>`);
+const key=(name,icon,label,cls='')=>`<button type="button" data-do="${name}" class="${cls}">${icon ? ico(ICON[icon]) : ''}${label}</button>`;
+const pop=html(`<div id="clock-pop" role="group" aria-label="時間" hidden><section aria-label="残り"><h3>残り<span data-v="left"></span></h3><div>${[-5,-1,1,5].map(m=>`<button type="button" data-add="${m}" aria-label="${Math.abs(m)}分${m>0?'ふやす':'へらす'}">${m>0?'＋':'−'}${Math.abs(m)}</button>`).join('')}</div><div class="act">${key('hold','','','main')}${key('again','again','最初から')}${key('clear','zero','0にする')}</div></section><section aria-label="経過"><h3>経過<span data-v="spent"></span></h3><div class="act">${key('run','','','main')}${key('zero','zero','0にする')}</div></section></div>`);
 const start=html(`<button type="button" id="clock-start" aria-expanded="false" aria-controls="clock">${ico('<circle cx="12" cy="13" r="8"/><path d="M12 13V8.500M9.500 2.500h5M12 2.500V5"/><path class="fill" d="M12 13V7a6 6 0 0 1 6 6z"/>')}<span>時間</span></button>`);
 const $=s=>el.querySelector(s);
 cw.append(el);
@@ -13109,13 +13101,11 @@ el.append(f);
 setTimeout(()=>f.remove(),800);
 }
 const DO={
-set:()=>{ if(pop.hidden) openPop(); else closePop(); },
-five:()=>add(5),
 run:()=>{ if(c.from){ c.ms=spent(); c.from=0; } else c.from=Date.now(); },
 zero:()=>{ c.ms=0; c.from=0; },
 hold:()=>{ if(c.end && !ended()){ c.left=left(); c.end=0; } else{ const n=left()||c.total; if(n){ c.left=n; c.end=Date.now()+n; c.told=false; } } },
 again:()=>{ const on=!!c.end; c.left=c.total; c.end=on && c.total ? Date.now()+c.total : 0; c.told=!c.total; },
-clear:()=>{ c.end=c.left=c.total=0; c.told=true; closePop(); }
+clear:()=>{ c.end=c.left=c.total=0; c.told=true; }
 };
 function act(name){ DO[name]?.(); save(); paint(); schedule(); }
 function openPop(){
@@ -13125,14 +13115,15 @@ pop.style.left=clamp(r.left+r.width/2-w/2,8,innerWidth-w-8)+'px';
 pop.style.top=clamp(r.bottom+10+h>innerHeight-8 ? r.top-h-10 : r.bottom+10,8,innerHeight-h-8)+'px';
 }
 function closePop(){ pop.hidden=true; }
+function togglePop(){ if(pop.hidden) openPop(); else closePop(); }
 
-// 動かさずに離したら押したことにする。ボタンの上からでも動かせる
+// 時計を押したらメニューを出すだけ。動かす・止めるはメニューの中でだけ行う。つかめば場所を動かせる
 ['mousedown','touchstart','touchmove','touchend','dblclick','contextmenu'].forEach(k=>[el,pop,start].forEach(t=>t.addEventListener(k,e=>{ e.stopPropagation(); if(k==='mousedown' || k==='contextmenu') e.preventDefault(); },{passive:!(k==='mousedown' || k==='contextmenu')})));
 el.addEventListener('pointerdown',e=>{
 if(e.button) return;
 e.stopPropagation();
 e.preventDefault();
-const name=e.target.closest('[data-do]')?.dataset.do, sx=e.clientX, sy=e.clientY, ox=x, oy=y;
+const sx=e.clientX, sy=e.clientY, ox=x, oy=y;
 let moved=false;
 el.classList.remove('go');
 const go=q=>{
@@ -13149,17 +13140,17 @@ el.classList.add('go');
 if(moved) drop();
 else if(q.type==='pointerup'){
 if(tuck){ c.fx=tuck<0 ? 0 : 1; save(); place(); }
-else act(name);
+else togglePop();
 }
 };
 addEventListener('pointermove',go,true); addEventListener('pointerup',end,true); addEventListener('pointercancel',end,true);
 });
 // キーボードで押したとき
-el.addEventListener('click',e=>{ e.stopPropagation(); if(!e.detail) act(e.target.closest('[data-do]')?.dataset.do); });
+el.addEventListener('click',e=>e.stopPropagation());
 [el,pop].forEach(t=>t.addEventListener('keydown',e=>{
 if(e.key!=='Enter' && e.key!==' ') return;
 e.stopPropagation();
-if(e.target.matches('[role=button]')){ e.preventDefault(); act(e.target.dataset.do); }
+if(t===el){ e.preventDefault(); togglePop(); }
 }));
 pop.addEventListener('click',e=>{
 const b=e.target.closest('button');
@@ -13169,7 +13160,8 @@ act(b.dataset.do);
 });
 document.addEventListener('pointerdown',e=>{ if(!pop.hidden && !pop.contains(e.target) && !el.contains(e.target)) closePop(); },true);
 window.addEventListener('keydown',e=>{ if(e.key==='Escape' && !pop.hidden){ e.stopImmediatePropagation(); closePop(); } },true);
-start.addEventListener('click',()=>{ open=!open; if(open && (c.fx<0 || c.fx>1)) c.fx=c.fx<0 ? 0 : 1; closePop(); save(); el.classList.remove('go'); paint(); place(); schedule(); });
+// まだ何も計っていないときは、出すのと同時にメニューも開く
+start.addEventListener('click',()=>{ open=!open; if(open && (c.fx<0 || c.fx>1)) c.fx=c.fx<0 ? 0 : 1; closePop(); save(); el.classList.remove('go'); paint(); place(); schedule(); if(open && !c.total && !c.from && !c.ms) openPop(); });
 
 // ---- 描く ----
 let shown=0, easing=0, ready=false;
@@ -13203,12 +13195,12 @@ l.textContent=leftText();
 l.classList.toggle('rest',!c.end && !end);
 const lcd=$('.lcd'), on=!!c.from;
 lcd.classList.toggle('on',on);
-put(lcd,'t',spentText(),t=>{ lcd.innerHTML=digits(t); lcd.setAttribute('aria-label','経過 '+t); });
-put($('.run'),'i',on?'stop':'play',k=>{ $('.run').innerHTML=ico(ICON[k]); $('.run').setAttribute('aria-label',on?'経過を止める':'経過を計る'); });
-$('.zero').hidden=on || !c.ms;
-const hold=pop.querySelector('[data-do=hold]');
-put(hold,'i',c.end?'stop':'play',k=>{ hold.innerHTML=ico(ICON[k])+(k==='stop'?'止める':'動かす'); });
-pop.querySelectorAll('.act button').forEach(b=>{ b.disabled=!c.total; });
+put(lcd,'t',spentText(),t=>{ lcd.innerHTML=digits(t); });
+pop.querySelector('[data-v=left]').textContent=leftText();
+pop.querySelector('[data-v=spent]').textContent=spentText();
+[['hold',c.end],['run',c.from]].forEach(([name,going])=>{ const b=pop.querySelector(`[data-do=${name}]`); put(b,'i',going?'stop':'play',k=>{ b.innerHTML=ico(ICON[k])+(k==='stop'?'止める':'動かす'); }); });
+['hold','again','clear'].forEach(k=>{ pop.querySelector(`[data-do=${k}]`).disabled=!c.total; });
+pop.querySelector('[data-do=zero]').disabled=!c.from && !c.ms;
 }
 // 何も動いていないときは、時計を回さない
 let timer=0;
