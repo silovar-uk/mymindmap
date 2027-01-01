@@ -10228,6 +10228,8 @@ const BAR_ICONS={
 'qb-stack-right':'<rect x="5" y="2.5" width="14" height="5" rx="1.2"/><rect x="5" y="9.5" width="14" height="5" rx="1.2"/><rect x="5" y="16.5" width="14" height="5" rx="1.2"/>',
 'qb-grid-right':'<rect x="2.5" y="5" width="8" height="5.5" rx="1.2"/><rect x="13.5" y="5" width="8" height="5.5" rx="1.2"/><rect x="2.5" y="13.5" width="8" height="5.5" rx="1.2"/><rect x="13.5" y="13.5" width="8" height="5.5" rx="1.2"/>'
 };
+window.BAR_ICONS=BAR_ICONS;
+window.TONE_NAMES=TONE_NAMES;
 // 押している最中に中身を作り直さないよう、変わったときだけ書き換える
 function setFace(b,label,icon){
 const face=(icon||'')+'|'+label;
@@ -10511,7 +10513,7 @@ window.drawMapLog=draw;
 </script>
 <style id="write-bar-style">
 #write-bar,#write-sheet{--write-glass:color-mix(in srgb,var(--c-card) 86%,transparent)}
-#write-bar{position:fixed;z-index:90;left:0;right:0;top:0;box-sizing:border-box;height:46px;padding:0 8px;display:flex;gap:4px;background:var(--write-glass);border-top:1px solid var(--c-line);border-bottom:1px solid var(--c-line);touch-action:none;-webkit-user-select:none;user-select:none}
+#write-bar{position:fixed;z-index:90;left:0;right:0;top:0;box-sizing:border-box;height:56px;padding:0 4px;display:flex;background:var(--write-glass);border-top:1px solid var(--c-line);border-bottom:1px solid var(--c-line);touch-action:none;-webkit-user-select:none;user-select:none}
 #write-bar[hidden],#write-sheet[hidden]{display:none}
 #write-sheet{position:fixed;z-index:89;left:8px;right:8px;top:0;box-sizing:content-box;overflow:hidden;background:var(--write-glass);border:1px solid var(--c-line);border-radius:8px;box-shadow:0 2px 8px rgba(60,45,15,.1)}
 /* 16pxより小さい入力欄はiPhoneが画面を拡大するので、16pxのまま縮めて見せる */
@@ -10522,10 +10524,19 @@ window.drawMapLog=draw;
 #write-sheet textarea.on{box-shadow:inset 4px 0 var(--c-focus)}
 #write-sheet textarea:not(.on){overflow:hidden;clip-path:inset(0 0 7px)}
 #write-sheet textarea::placeholder{color:var(--c-sub);opacity:.75}
-#write-bar button{flex:1 1 0;min-width:0;height:43px;padding:0 4px;border:0;border-radius:4px;background:none;color:var(--c-ink);font:500 13px/1 var(--font-ui-ja);white-space:nowrap;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+/* 箱を選んだときのメニューと同じ、絵と短い名前の組で見せる */
+#write-bar>div{display:flex;flex:1;min-width:0}
+#write-bar>div[hidden]{display:none}
+#write-bar button{flex:1 1 0;min-width:0;height:54px;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:0;border-radius:4px;background:none;color:var(--c-ink);font:500 12px/1.2 var(--font-ui-ja);white-space:nowrap;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+#write-bar svg{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+#write-bar svg .new{stroke:var(--sf-orange,#a8481c);stroke-width:2.4}
+#write-bar svg .dot{stroke:var(--c-sub);stroke-width:1.2}
+#write-bar .tones span{width:32px;height:32px;box-sizing:border-box;border-radius:50%;background:var(--tone);border:1px solid var(--tone-edge)}
+#write-bar .tones button[aria-pressed=true] span{outline:2px solid var(--c-ink);outline-offset:3px}
+@media (max-width:360px){#write-bar button{font-size:11px}}
 #write-bar button:active{background:var(--c-hover)}
 #write-bar button[aria-disabled=true]{opacity:.38}
-#write-bar button:last-child{color:var(--c-sub)}
+#write-bar [data-act=close]{color:var(--c-sub)}
 #write-bar,#write-sheet{transition:opacity .12s}
 body.keyboard-rising :is(#write-bar,#write-sheet){opacity:0;pointer-events:none;transition:none}
 body.writing-by-touch #cw #quickbar{visibility:hidden !important}
@@ -10533,22 +10544,54 @@ body.writing-by-touch #cw #quickbar{visibility:hidden !important}
 <script id="write-bar-ui">
 (function(){
 'use strict';
-const touch=matchMedia('(pointer:coarse)'), view=window.visualViewport, HEIGHT=46, GAP=6, SCALE=.8125;
+const touch=matchMedia('(pointer:coarse)'), view=window.visualViewport, HEIGHT=56, GAP=6, SCALE=.8125;
 if(!view) return;
 const bar=document.createElement('div');
 bar.id='write-bar'; bar.hidden=true;
 bar.setAttribute('role','toolbar'); bar.setAttribute('aria-label','書いている箱の操作');
 const add={child:addChildFromCanvasSelection,sibling:addSiblingFromCanvasSelection,parent:addParentFromCanvasSelection};
-[['break','改行'],['child','＋ 子'],['sibling','＋ 同じ階層'],['parent','＋ 親'],['close','閉じる']].forEach(([act,label])=>{
-const b=document.createElement('button');
-b.type='button'; b.textContent=label; b.dataset.act=act; b.tabIndex=-1;
-bar.append(b);
+const ICONS={
+break:'<path d="M20 5v6a3 3 0 0 1-3 3H4.500M9 9.500 4.500 14 9 18.500"/>',
+parent:'<rect x="14" y="8" width="8.500" height="8" rx="1.500"/><path d="M14 12h-4"/><path class="new" d="M5 8.500v7M1.500 12h7"/>',
+close:'<path d="M5 9l7 7 7-7"/>',
+back:'<path d="M15 5l-7 7 7 7"/>'
+};
+const face=(icon,label)=>`<svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg>${label}`;
+const makeButton=(act,inner)=>{ const b=document.createElement('button'); b.type='button'; b.dataset.act=act; b.tabIndex=-1; b.innerHTML=inner; return b; };
+const main=document.createElement('div'), tones=document.createElement('div');
+tones.className='tones'; tones.hidden=true;
+tones.setAttribute('role','group'); tones.setAttribute('aria-label','箱の色');
+bar.append(main,tones);
+// ほかのメニューの絵ができてから並べる
+function fillBar(){
+if(main.children.length || !window.BAR_ICONS) return;
+main.append(...[['break','改行',ICONS.break],['child','子を追加',BAR_ICONS['qb-child']],['sibling','同じ階層',BAR_ICONS['qb-sibling']],['parent','親を追加',ICONS.parent],['color','色',BAR_ICONS['qb-color']],['close','閉じる',ICONS.close]].map(([act,label,icon])=>makeButton(act,face(icon,label))));
+tones.append(makeButton('back',face(ICONS.back,'')),...TONE_ORDER.map((tone,i)=>{
+const b=makeButton('tone','<span></span>');
+b.dataset.tone=i; b.setAttribute('aria-label',TONE_NAMES[tone]||'色なし');
+return b;
+}));
+tones.firstChild.setAttribute('aria-label','戻る');
+}
+// 色を押すと、同じ場所が6色の丸に入れ替わる。選ぶと元の並びに戻る
+function showTones(open){
+tones.hidden=!open; main.hidden=open;
+if(!open) return;
+const n=nb(inlineEdit?.id);
+TONE_ORDER.forEach((tone,i)=>{
+const b=tones.children[i+1], c=TONES[tone]?.[isPaper()?'paper':'dark'] || {fill:isPaper()?'#fffdf8':basePaint(n).fill,edge:'var(--c-sub)'};
+b.style.setProperty('--tone',c.fill); b.style.setProperty('--tone-edge',c.edge);
+b.setAttribute('aria-pressed',String(n?.tone===tone));
 });
+}
 // 押しても入力欄から抜けず、キーボードを出したままにする
 ['pointerdown','mousedown'].forEach(t=>bar.addEventListener(t,e=>{ e.preventDefault(); e.stopPropagation(); }));
 bar.addEventListener('click',e=>{
-const act=e.target.closest('button')?.dataset.act, id=inlineEdit?.id;
+const b=e.target.closest('button'), act=b?.dataset.act, id=inlineEdit?.id;
 if(!act || !id) return;
+if(act==='color'){ showTones(true); return; }
+if(act==='back'){ showTones(false); return; }
+if(act==='tone'){ setTone(TONE_ORDER[b.dataset.tone]); showTones(false); return; }
 if(act==='close'){ commitInlineEditor(); return; }
 if(blank()) return;
 if(act==='break'){ breakLine(); return; }
@@ -10696,13 +10739,15 @@ titleBox.addEventListener('beforeinput',e=>{ if(e.inputType==='insertLineBreak' 
 inlineEl.addEventListener('mousedown',e=>{ if(!sheet.hidden) e.preventDefault(); });
 function sync(){
 const on=writing();
+if(on) fillBar();
+else if(!tones.hidden) showTones(false);
 bar.hidden=!on;
 document.body.classList.toggle('writing-by-touch',on);
 if(!on) return;
 bar.style.transform=`translateY(${Math.round(seenBottom()-HEIGHT)}px)`;
 placeSheet();
 const empty=blank();
-[...bar.children].forEach(b=>{ if(b.dataset.act!=='close') b.setAttribute('aria-disabled',String(empty)); });
+[...main.children].forEach(b=>{ if(b.dataset.act!=='close' && b.dataset.act!=='color') b.setAttribute('aria-disabled',String(empty)); });
 }
 // キーボードとボタンに隠れない範囲（紙の上の座標）
 window.writingArea=()=>{
