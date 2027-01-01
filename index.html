@@ -12995,6 +12995,7 @@ body.writing-by-touch #clock{opacity:.25;pointer-events:none}
 #clock-pop section+section{margin-top:8px;padding-top:8px;border-top:1px solid var(--c-line)}
 #clock-pop h3{display:flex;align-items:baseline;gap:8px;margin:2px 4px 8px;font:700 13px/20px var(--font-ui-ja)}
 #clock-pop h3 span{font-size:16px;font-variant-numeric:tabular-nums}
+#clock-pop h3 small{color:var(--c-sub);font-size:11px;font-weight:400;font-variant-numeric:tabular-nums}
 #clock-pop div{display:flex;gap:6px}
 #clock-pop div+div{margin-top:6px}
 #clock-pop button{flex:1 1 0;min-width:0;height:48px;padding:0;border:1px solid var(--c-line);border-radius:4px;background:none;color:inherit;font:700 16px/1 var(--font-ui-ja);cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
@@ -13023,11 +13024,12 @@ const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 
 // 動いている間は「終わる時刻」と「始めた時刻」だけを持つ。だから画面を閉じていても進む
 //  end: 終わる時刻（止まっていれば0）  left: 止めたときの残り  total: 決めた長さ  told: 終わりを知らせたか
+//  leftAt,spentAt: 残り・経過をそれぞれ最初に始めた時刻。止めて動かし直しても変えず、0にしたら消す（まだなら0）
 //  name: 何の残り時間か（書かなくてもよい）
 //  from: 始めた時刻（止まっていれば0）  ms: それまでにたまった経過  fx,fy: 画面の中の位置（0〜1）
 // 出しているかどうかは覚えない。開いたときはいつもしまっておき、左下のボタンを押したときと、残りが終わったときだけ出す
 let open=false;
-const EMPTY={end:0,left:0,total:0,told:true,name:'',from:0,ms:0,fx:1,fy:.04};
+const EMPTY={end:0,left:0,total:0,told:true,name:'',leftAt:0,spentAt:0,from:0,ms:0,fx:1,fy:.04};
 let c={...EMPTY};
 function load(){
 try{
@@ -13041,6 +13043,8 @@ const left=()=>c.end ? clamp(c.end-Date.now(),0,MAX) : c.left;
 const spent=()=>Math.max(0,c.ms+(c.from ? Date.now()-c.from : 0));
 const ended=()=>c.total>0 && left()<=0;
 const pad=v=>String(v).padStart(2,'0');
+// 始めた時刻。きょうでなければ日付も付ける
+const sinceText=t=>{ if(!t) return ''; const d=new Date(t); return (d.toDateString()===new Date().toDateString() ? '' : `${d.getMonth()+1}/${d.getDate()} `)+d.getHours()+':'+pad(d.getMinutes())+' 開始'; };
 const leftText=()=>{ const s=Math.ceil(left()/1000); return Math.floor(s/60)+':'+pad(s%60); };
 const spentText=()=>{ const s=Math.floor(spent()/1000), h=Math.floor(s/3600); return (h?h+':':'')+pad(Math.floor(s/60)%60)+':'+pad(s%60); };
 
@@ -13068,7 +13072,7 @@ return `<svg viewBox="0 0 ${x-3} 18" aria-hidden="true"><g transform="skewX(-5) 
 
 const el=html(`<div id="clock" role="button" tabindex="0" aria-haspopup="true" aria-controls="clock-pop" aria-label="時間のメニュー" hidden><div class="face"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="49" fill="var(--face)" stroke="#fff" stroke-opacity=".5" stroke-width="1"/><path class="all" fill="#fff" fill-opacity=".2"/><path class="now" fill="var(--hand)"/><path d="${ticks}" stroke="#fff" stroke-opacity=".85" stroke-width="1.800" stroke-linecap="round"/><circle cx="50" cy="50" r="3.500" fill="#fff"/></svg></div><b class="left"></b><div class="lcd"></div><span class="name" hidden></span></div>`);
 const key=(name,icon,label,cls='')=>`<button type="button" data-do="${name}" class="${cls}">${icon ? ico(ICON[icon]) : ''}${label}</button>`;
-const pop=html(`<div id="clock-pop" role="group" aria-label="時間" hidden><button type="button" class="shut" data-do="shut" aria-label="閉じる">${ico(ICON.close)}</button><section aria-label="残り"><h3>残り<span data-v="left"></span></h3><input type="text" maxlength="40" enterkeyhint="done" autocomplete="off" spellcheck="false" placeholder="何の時間（任意）" aria-label="何の残り時間か"><div>${[-5,-1,1,5].map(m=>`<button type="button" data-add="${m}" aria-label="${Math.abs(m)}分${m>0?'ふやす':'へらす'}">${m>0?'+':'−'}${Math.abs(m)}m</button>`).join('')}</div><div class="act">${key('hold','','','main')}${key('again','again','最初から')}${key('clear','','0にする')}</div></section><section aria-label="経過"><h3>経過<span data-v="spent"></span></h3><div class="act">${key('run','','','main')}${key('zero','','0にする')}</div></section></div>`);
+const pop=html(`<div id="clock-pop" role="group" aria-label="時間" hidden><button type="button" class="shut" data-do="shut" aria-label="閉じる">${ico(ICON.close)}</button><section aria-label="残り"><h3>残り<span data-v="left"></span><small data-v="leftAt"></small></h3><input type="text" maxlength="40" enterkeyhint="done" autocomplete="off" spellcheck="false" placeholder="何の時間（任意）" aria-label="何の残り時間か"><div>${[-5,-1,1,5].map(m=>`<button type="button" data-add="${m}" aria-label="${Math.abs(m)}分${m>0?'ふやす':'へらす'}">${m>0?'+':'−'}${Math.abs(m)}m</button>`).join('')}</div><div class="act">${key('hold','','','main')}${key('again','again','最初から')}${key('clear','','0にする')}</div></section><section aria-label="経過"><h3>経過<span data-v="spent"></span><small data-v="spentAt"></small></h3><div class="act">${key('run','','','main')}${key('zero','','0にする')}</div></section></div>`);
 const start=html(`<button type="button" id="clock-start" aria-expanded="false" aria-controls="clock">${ico('<circle cx="12" cy="13" r="8"/><path d="M12 13V8.500M9.500 2.500h5M12 2.500V5"/><path class="fill" d="M12 13V7a6 6 0 0 1 6 6z"/>')}<span>時間</span></button>`);
 const $=s=>el.querySelector(s);
 const field=pop.querySelector('input'), tag=$('.name');
@@ -13106,17 +13110,18 @@ c.total=now ? Math.max(now,c.total+now-was) : 0;
 c.left=now;
 c.end=now && (c.end || fresh) ? Date.now()+now : 0;
 c.told=!now;
+if(fresh || !now) c.leftAt=c.end ? Date.now() : 0;
 const f=html(`<span class="fly">${min>0?'+':'−'}${Math.abs(min)}m</span>`);
 el.append(f);
 setTimeout(()=>f.remove(),800);
 }
 const DO={
-run:()=>{ if(c.from){ c.ms=spent(); c.from=0; } else c.from=Date.now(); },
-zero:()=>{ c.ms=0; c.from=0; },
-hold:()=>{ if(c.end && !ended()){ c.left=left(); c.end=0; } else{ const n=left()||c.total; if(n){ c.left=n; c.end=Date.now()+n; c.told=false; } } },
-again:()=>{ const on=!!c.end; c.left=c.total; c.end=on && c.total ? Date.now()+c.total : 0; c.told=!c.total; },
+run:()=>{ if(c.from){ c.ms=spent(); c.from=0; } else{ c.from=Date.now(); if(!c.ms || !c.spentAt) c.spentAt=c.from; } },
+zero:()=>{ c.ms=c.from=c.spentAt=0; },
+hold:()=>{ if(c.end && !ended()){ c.left=left(); c.end=0; } else{ const n=left()||c.total; if(n){ if(ended() || !c.leftAt) c.leftAt=Date.now(); c.left=n; c.end=Date.now()+n; c.told=false; } } },
+again:()=>{ const on=!!c.end; c.left=c.total; c.end=on && c.total ? Date.now()+c.total : 0; c.told=!c.total; c.leftAt=c.end ? Date.now() : 0; },
 shut:()=>closePop(),
-clear:()=>{ c.end=c.left=c.total=0; c.told=true; }
+clear:()=>{ c.end=c.left=c.total=c.leftAt=0; c.told=true; }
 };
 function act(name){ DO[name]?.(); save(); paint(); schedule(); }
 function openPop(){
@@ -13220,6 +13225,7 @@ lcd.classList.toggle('on',on);
 put(lcd,'t',spentText(),t=>{ lcd.innerHTML=digits(t); });
 pop.querySelector('[data-v=left]').textContent=end ? '終わり' : leftText();
 pop.querySelector('[data-v=spent]').textContent=spentText();
+['leftAt','spentAt'].forEach(k=>{ pop.querySelector(`[data-v=${k}]`).textContent=sinceText(c[k]); });
 [['hold',c.end],['run',c.from]].forEach(([name,going])=>{ const b=pop.querySelector(`[data-do=${name}]`); put(b,'i',going?'stop':'play',k=>{ b.innerHTML=ico(ICON[k])+(k==='stop'?'止める':'動かす'); }); });
 ['hold','again','clear'].forEach(k=>{ pop.querySelector(`[data-do=${k}]`).disabled=!c.total; });
 pop.querySelector('[data-do=zero]').disabled=!c.from && !c.ms;
