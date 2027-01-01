@@ -13004,6 +13004,15 @@ body.writing-by-touch #clock{opacity:.25;pointer-events:none}
 #clock-pop div+div{margin-top:6px}
 #clock-pop button{flex:1 1 0;min-width:0;height:48px;padding:0;border:1px solid var(--c-line);border-radius:4px;background:none;color:inherit;font:700 16px/1 var(--font-ui-ja);cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 #clock-pop button:is(:hover,:active){background:var(--c-hover)}
+/* ふやすは青、へらすは柿色 */
+#clock-pop [data-add]{border-color:#b9cbe6;background:#e4edf9;color:#234f8a}
+#clock-pop [data-add]:is(:hover,:active){background:#d3e1f4}
+#clock-pop [data-add^="-"]{border-color:#ebc8b6;background:#fbe9df;color:#984221}
+#clock-pop [data-add^="-"]:is(:hover,:active){background:#f6dac9}
+:root[data-theme=dark] #clock-pop [data-add]{border-color:#35507a;background:#1b2b45;color:#a9c8f5}
+:root[data-theme=dark] #clock-pop [data-add]:is(:hover,:active){background:#243a5c}
+:root[data-theme=dark] #clock-pop [data-add^="-"]{border-color:#6e4434;background:#3a241c;color:#f3b79d}
+:root[data-theme=dark] #clock-pop [data-add^="-"]:is(:hover,:active){background:#4d3026}
 #clock-pop button:disabled{opacity:.38}
 #clock-pop input{display:block;box-sizing:border-box;width:100%;height:44px;margin:0 0 6px;padding:0 10px;border:1px solid var(--c-line);border-radius:4px;background:none;color:inherit;font:500 16px/1.4 var(--font-ui-ja)}
 #clock-pop input::placeholder{color:var(--c-sub);opacity:.8}
