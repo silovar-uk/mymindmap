@@ -1905,8 +1905,11 @@ if(!text) return 0;
 measureCtx.font=`500 12px ${CARD_FONT}`;
 return measureCtx.measureText(shortenText(text,18)).width+26;
 };
+// 整列している最中のツリーの箱だけを返す。null なら全部
+let layoutIds=null;
+const layoutNodes=()=>getVisibleNodes().filter(n=>!layoutIds || layoutIds.has(n.id));
 function visibleTree(){
-const visibleNodes=getVisibleNodes();
+const visibleNodes=layoutNodes();
 if(!visibleNodes.length) return null;
 const numberMap=getOutlineNumberMap();
 visibleNodes.forEach(n=>updateNodeMetrics(n, numberMap));
@@ -1963,7 +1966,7 @@ const before=(list,i,gap)=>list.slice(0,i).reduce((sum,v)=>sum+v+gap,0);
 spot.forEach(({node,depth,row})=>{ node.x=before(colW,depth,TIGHT.level)+node.w/2; node.y=before(rowH,row,TIGHT.leaf)+node.h/2; });
 }
 function buildVisibleTreeForest(){
-const visibleNodes=getVisibleNodes();
+const visibleNodes=layoutNodes();
 const visibleEdges=getVisibleEdges();
 if(!visibleNodes.length) return {visibleNodes:[],visibleEdges:[],roots:[],treeChildren:{},weights:{},depth:{},minSlice:{},visibleDescendants:{}};
 const numberMap=getOutlineNumberMap();
@@ -2348,26 +2351,83 @@ node.x=pos.x-cx+targetX;
 node.y=pos.y-cy+targetY;
 });
 }
-function applyAutoLayout(mode){
-const tables=nodes.filter(n=>n.table);
-if(tables.length){
-const all=nodes, links=edges, boxes=nodes.filter(n=>!n.table), ids=new Set(boxes.map(n=>n.id));
-nodes=boxes; edges=links.filter(e=>ids.has(e.from)&&ids.has(e.to)); depthCache=null;
+// 整列はツリーごとに、一番上の親をその場に残して行う。only に箱のidを渡すと、その箱のツリーだけ。
+// fresh は、まだ位置が決まっていない読み込み直後に、全部を並べるとき
+function applyAutoLayout(mode,{only=null,fresh=false}={}){
+const tables=nodes.filter(n=>n.table), all=nodes, links=edges;
+const boxes=nodes.filter(n=>!n.table), ids=new Set(boxes.map(n=>n.id));
 let shown=[];
+nodes=boxes; edges=links.filter(e=>ids.has(e.from)&&ids.has(e.to)); depthCache=null;
 try{
-// 表との位置関係が変わらないよう、最初の箱を動かさずに並べる
-const lead=getVisibleNodes()[0], was=lead && {x:lead.x-lead.w/2,y:lead.y};
-if(boxes.length) arrangeBoxes(mode);
-shown=getVisibleNodes();
+if(!fresh) arrangeTrees(mode,only);
+else if(boxes.length){
+// 表があるときは位置関係が変わらないよう、最初の箱を動かさずに並べる
+const lead=tables.length ? getVisibleNodes()[0] : null, was=lead && {x:lead.x-lead.w/2,y:lead.y};
+arrangeBoxes(mode);
 if(lead && Number.isFinite(was.x+was.y)){
 const half=GRID/2, dx=Math.round((was.x-lead.x+lead.w/2)/half)*half, dy=Math.round((was.y-lead.y)/half)*half;
-shown.forEach(n=>{ n.x+=dx; n.y+=dy; });
+getVisibleNodes().forEach(n=>{ n.x+=dx; n.y+=dy; });
 }
+}
+shown=getVisibleNodes();
 }finally{ nodes=all; edges=links; depthCache=null; }
-placeTables(tables,shown);
-return;
+if(tables.length) placeTables(tables,shown);
 }
+function treeGroups(){
+const list=getVisibleNodes();
+const {childMap,roots}=getHierarchyMaps(list,getVisibleEdges());
+return roots.map(root=>{
+const ids=new Set([root]);
+ids.forEach(id=>(childMap[id]||[]).forEach(k=>ids.add(k)));
+return {root,ids};
+});
+}
+function arrangeTrees(mode,only){
+const numberMap=getOutlineNumberMap();
+getVisibleNodes().forEach(n=>updateNodeMetrics(n,numberMap));
+meta.layoutMode=mode||meta.layoutMode||'radial';
+syncLayoutSelect();
+const trees=treeGroups();
+const picked=trees.filter(t=>!only || only.some(id=>t.ids.has(id)));
+try{
+picked.filter(t=>t.ids.size>1).forEach(t=>{
+const root=nb(t.root), x=root.x, y=root.y;
+layoutIds=t.ids;
 arrangeBoxes(mode);
+const dx=x-root.x, dy=y-root.y;
+t.ids.forEach(id=>{ const n=nb(id); n.x+=dx; n.y+=dy; });
+});
+}finally{ layoutIds=null; }
+separateTrees(trees,picked);
+}
+// ツリーどうしは、箱が重なったときだけ離す。箱の少ない方を、上下左右のうち一番近い空きへ動かす
+function separateTrees(trees,picked){
+const half=GRID/2, gap=GRID;
+const boxesOf=t=>[...t.ids].map(nb).map(n=>({l:n.x-n.w/2,t:n.y-n.h/2,r:n.x+n.w/2,b:n.y+n.h/2}));
+const linesOf=t=>edges.filter(e=>t.ids.has(e.from)&&t.ids.has(e.to)).map(e=>{
+const a=nb(e.from), b=nb(e.to);
+return {l:Math.min(a.x,b.x),r:Math.max(a.x,b.x),t:Math.min(a.y,b.y),b:Math.max(a.y,b.y)};
+});
+const hit=(a,b)=>a.l<b.r && a.r>b.l && a.t<b.b && a.b>b.t;
+const settled=trees.filter(t=>!picked.includes(t));
+[...picked].sort((a,b)=>b.ids.size-a.ids.size || nb(a.root).y-nb(b.root).y || nb(a.root).x-nb(b.root).x).forEach(t=>{
+const mine=boxesOf(t), fixed=settled.flatMap(boxesOf);
+settled.push(t);
+if(!mine.some(a=>fixed.some(b=>hit(a,b)))) return;
+// 動かした先では、ほかのツリーの箱にも、箱をつなぐ線にも重ねない
+const others=trees.filter(o=>o!==t), walls=others.flatMap(boxesOf), lines=linesOf(t);
+const pairs=[...mine.flatMap(a=>[...walls,...others.flatMap(linesOf)].map(b=>[a,b])),...lines.flatMap(a=>walls.map(b=>[a,b]))];
+const nearest=(lo,hi,lo2,hi2)=>{
+const shut=pairs.filter(([a,b])=>a[lo2]<b[hi2]+gap && a[hi2]>b[lo2]-gap)
+.map(([a,b])=>[Math.floor((b[lo]-gap-a[hi])/half)*half,Math.ceil((b[hi]+gap-a[lo])/half)*half]).sort((p,q)=>p[0]-q[0]);
+let up=0, down=0;
+shut.forEach(([from,to])=>{ if(from<up && to>up) up=to; });
+shut.sort((p,q)=>q[1]-p[1]).forEach(([from,to])=>{ if(to>down && from<down) down=from; });
+return -down<up ? down : up;
+};
+const dx=nearest('l','r','t','b'), dy=nearest('t','b','l','r'), side=Math.abs(dx)<Math.abs(dy);
+t.ids.forEach(id=>{ const n=nb(id); if(side) n.x+=dx; else n.y+=dy; });
+});
 }
 function arrangeBoxes(mode){
 meta.layoutMode=mode||meta.layoutMode||'radial';
@@ -2379,7 +2439,7 @@ else if(meta.layoutMode==='radial_fan') layoutRadialVisible({angleStart:-Math.PI
 else if(meta.layoutMode==='radial') layoutRadialVisible({angleStart:-Math.PI/2,angleEnd:Math.PI*1.5,targetX:188,targetY:172,radiusStep:62,nodeGap:12,optimizeRotation:true,xScale:1.08,yScale:0.98,anglePadding:0.06,outerBoost:0.06,firstRingBoost:1.62,depthCompression:0.18,minRingFactor:0.72,branchTaperBoost:0.16});
 else layoutTreeVisible('horizontal');
 // 詰めた間隔が崩れないよう、方眼の半マスに合わせる
-if(!String(meta.layoutMode).startsWith('radial')) getVisibleNodes().forEach(n=>{
+if(!String(meta.layoutMode).startsWith('radial')) layoutNodes().forEach(n=>{
 const half=GRID/2, left=n.x-n.w/2, top=n.y-n.h/2;
 n.x+=Math.round(left/half)*half-left; n.y+=Math.floor(top/half)*half-top;
 });
@@ -4109,7 +4169,7 @@ setExportTab(currentExportKind);
 writeCurrentExportToBox(currentExportKind==='text'?'text':currentExportKind,{silent:true});
 const needsAutoLayout=nodes.length>1 && nodes.every(n=>Math.round(n.x)===0 && Math.round(n.y)===0);
 if(nodes.length){
-if(needsAutoLayout) applyAutoLayout(meta.layoutMode||'horizontal');
+if(needsAutoLayout) applyAutoLayout(meta.layoutMode||'horizontal',{fresh:true});
 placeGraphAtViewportCenter({resetViewport:true});
 }else{
 vs=1;vx=0;vy=0;
@@ -5528,10 +5588,18 @@ return '#'+f(0)+f(8)+f(4);
 document.getElementById('b-auto').addEventListener('click',()=>{
 if(!ensureMapTitle()) return;
 if(!nodes.length) return;
+// 箱を選んでいれば、その箱のツリーだけを整列する
+const only=getVisibleNodes().filter(n=>!n.table && selectedNodeIds.has(n.id)).map(n=>n.id);
+if(only.length && !treeGroups().some(t=>t.ids.size>1 && only.some(id=>t.ids.has(id)))){
+showToast('線でつながった箱がありません','warn');
+return;
+}
 snapshot();
-applyAutoLayout(document.getElementById('layout-mode').value);
-centerViewAtZoom(vs);
-showToast(getLayoutLabel(meta.layoutMode)+'で整列しました');
+applyAutoLayout(document.getElementById('layout-mode').value,{only:only.length?only:null});
+// 親の箱は動かないので、画面もそのまま。箱が1つも見えないときだけ真ん中へ寄せる
+const seen=getVisibleNodes().some(n=>{ const x=n.x*vs+vx, y=n.y*vs+vy; return x>0 && y>0 && x<sv.clientWidth && y<sv.clientHeight; });
+if(seen) draw(); else centerViewAtZoom(vs);
+showToast((only.length?'選んだツリーを':'')+getLayoutLabel(meta.layoutMode)+'で整列しました');
 });
 function expandAllCollapsedNodes({toast=true}={}){
 const collapsedNodes=nodes.filter(n=>n && n.collapsed);
@@ -8414,7 +8482,7 @@ if(!parsed || !parsed.nodes?.length) throw new Error('共有URLの内容が空�
 if(typeof replaceMapData==='function') replaceMapData(parsed,{toastMessage:'URLから読み込みました',skipHistory:true});
 else throw new Error('replaceMapData が見つかりません');
 try{
-if(typeof applyAutoLayout==='function') applyAutoLayout(parsed.meta?.layoutMode || 'horizontal');
+if(typeof applyAutoLayout==='function') applyAutoLayout(parsed.meta?.layoutMode || 'horizontal',{fresh:true});
 if(typeof placeGraphAtViewportCenter==='function') placeGraphAtViewportCenter({resetViewport:true});
 if(typeof renderNow==='function') renderNow();
 else if(typeof draw==='function') draw();
@@ -8548,7 +8616,7 @@ try{
 const data=parseInput();
 if(typeof replaceMapData==='function') replaceMapData(data,{toastMessage:'Pocket Lite読込',skipHistory:false});
 else{window.nodes=data.nodes;window.edges=data.edges;if(window.meta) Object.assign(window.meta,data.meta||{});}
-if(typeof applyAutoLayout==='function') applyAutoLayout(data.meta?.layoutMode||'horizontal');
+if(typeof applyAutoLayout==='function') applyAutoLayout(data.meta?.layoutMode||'horizontal',{fresh:true});
 if(typeof placeGraphAtViewportCenter==='function') placeGraphAtViewportCenter({resetViewport:true});
 if(typeof renderNow==='function') renderNow(); else if(typeof draw==='function') draw();
 setStatus('読込ました。','ok');setTimeout(closeImport,450);
