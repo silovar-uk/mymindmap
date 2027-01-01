@@ -13033,7 +13033,7 @@ body.writing-by-touch #clock{opacity:.25;pointer-events:none}
 (function(){
 'use strict';
 // ---- 時間。丸い文字盤が残り（カウントダウン）、中の窓が経過（ストップウォッチ）。どのマップでも同じものを1つだけ出す ----
-const KEY='mindmap_clock_v1', MIN=60000, MAX=180*MIN;
+const KEY='mindmap_clock_v1', MIN=60000, MAX=180*MIN, REST=30*MIN;
 const touch=matchMedia('(pointer:coarse)');
 const html=t=>{ const d=document.createElement('template'); d.innerHTML=t.trim(); return d.content.firstChild; };
 const ico=d=>`<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
@@ -13043,11 +13043,12 @@ const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 // 動いている間は「終わる時刻」と「始めた時刻」だけを持つ。だから画面を閉じていても進む
 //  end: 終わる時刻（止まっていれば0）  left: 止めたときの残り  total: 決めた長さ  told: 終わりを知らせたか
 //  leftAt,spentAt: 残り・経過をそれぞれ最初に始めた時刻。止めて動かし直しても変えず、0にしたら消す（まだなら0）
+//  usedAt: 最後に使った時刻（押したとき、または残りが終わったとき）
 //  name: 何の残り時間か（書かなくてもよい）
 //  from: 始めた時刻（止まっていれば0）  ms: それまでにたまった経過  fx,fy: 画面の中の位置（0〜1）
 // 出しているかどうかは覚えない。開いたときはいつもしまっておき、左下のボタンを押したときと、残りが終わったときだけ出す
 let open=false;
-const EMPTY={end:0,left:0,total:0,told:true,name:'',leftAt:0,spentAt:0,from:0,ms:0,fx:1,fy:.04};
+const EMPTY={end:0,left:0,total:0,told:true,name:'',leftAt:0,spentAt:0,usedAt:0,from:0,ms:0,fx:1,fy:.04};
 let c={...EMPTY};
 function load(){
 try{
@@ -13123,14 +13124,18 @@ place();
 
 // ---- 操作 ----
 function add(min){
-const was=left(), fresh=was<=0;
-if(fresh) c.total=0;
-const now=clamp(was+min*MIN,0,MAX);
-c.total=now ? Math.max(now,c.total+now-was) : 0;
+const was=left(), over=ended();
+if(over && min<0) return;
+// 終わったあとに足したら続きとみなし、分母に足す。30分以上使っていなければ、新しく計り直す
+if(over && Date.now()-Math.max(c.usedAt,c.end)>=REST) c.total=c.leftAt=0;
+const fresh=was<=0, now=clamp(was+min*MIN,0,MAX);
+c.total=Math.max(now,c.total+now-was);
+if(c.total<MIN/2) c.total=0;
 c.left=now;
 c.end=now && (c.end || fresh) ? Date.now()+now : 0;
 c.told=!now;
-if(fresh || !now) c.leftAt=c.end ? Date.now() : 0;
+if(!c.total) c.leftAt=0;
+else if(c.end && !c.leftAt) c.leftAt=Date.now();
 const f=html(`<span class="fly">${min>0?'+':'−'}${Math.abs(min)}m</span>`);
 el.append(f);
 setTimeout(()=>f.remove(),800);
@@ -13138,12 +13143,12 @@ setTimeout(()=>f.remove(),800);
 const DO={
 run:()=>{ if(c.from){ c.ms=spent(); c.from=0; } else{ c.from=Date.now(); if(!c.ms || !c.spentAt) c.spentAt=c.from; } },
 zero:()=>{ c.ms=c.from=c.spentAt=0; },
-hold:()=>{ if(c.end && !ended()){ c.left=left(); c.end=0; } else{ const n=left()||c.total; if(n){ if(ended() || !c.leftAt) c.leftAt=Date.now(); c.left=n; c.end=Date.now()+n; c.told=false; } } },
-again:()=>{ const on=!!c.end; c.left=c.total; c.end=on && c.total ? Date.now()+c.total : 0; c.told=!c.total; c.leftAt=c.end ? Date.now() : 0; },
+hold:()=>{ if(c.end && !ended()){ c.left=left(); c.end=0; } else{ if(ended()) c.total=Math.min(c.total,MAX); const n=left()||c.total; if(n){ if(ended() || !c.leftAt) c.leftAt=Date.now(); c.left=n; c.end=Date.now()+n; c.told=false; } } },
+again:()=>{ const on=!!c.end; c.total=Math.min(c.total,MAX); c.left=c.total; c.end=on && c.total ? Date.now()+c.total : 0; c.told=!c.total; c.leftAt=c.end ? Date.now() : 0; },
 shut:()=>closePop(),
 clear:()=>{ c.end=c.left=c.total=c.leftAt=0; c.told=true; }
 };
-function act(name){ DO[name]?.(); save(); paint(); schedule(); }
+function act(name){ DO[name]?.(); if(name!=='shut') c.usedAt=Date.now(); save(); paint(); schedule(); }
 function openPop(){
 pop.hidden=false;
 const r=el.getBoundingClientRect(), foot=tag.hidden ? r.bottom : tag.getBoundingClientRect().bottom, w=pop.offsetWidth, h=pop.offsetHeight;
@@ -13218,7 +13223,7 @@ easing=Math.abs(left()-shown)>=400 ? requestAnimationFrame(ease) : 0;
 }
 function paint(){
 const end=ended();
-if(end && !c.told && ready){ c.told=true; c.end=0; c.left=0;
+if(end && !c.told && ready){ c.told=true; c.usedAt=Math.max(c.usedAt,c.end); c.end=0; c.left=0;
 // しまってあっても、画面のはしに寄せてあっても、終わったら見えるところへ出す
 if(c.fx<0 || c.fx>1) c.fx=c.fx<0 ? 0 : 1;
 open=true; el.hidden=false; place();
