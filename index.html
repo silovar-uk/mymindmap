@@ -12931,3 +12931,270 @@ const before=window.syncTableStart;
 window.syncTableStart=busy=>{ before?.(busy); start.hidden=touch.matches ? busy : !!window.picking; if(start.hidden) close(); };
 })();
 </script>
+<style id="clock-style">
+:root{--ct:#3d4a8a;--ct-end:#b3341f;--lcd:#e9ebe1}
+:root[data-theme=dark]{--ct:#93a4f5;--ct-end:#ff8f78;--lcd:#1d2530}
+#corner-tools>#clock-start{--key:#3d4a8a;order:5;display:flex;align-items:center;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;font-variant-numeric:tabular-nums}
+#corner-tools>#clock-start[hidden]{display:none}
+#corner-tools>#clock-start.end{--key:#b3341f}
+#clock-start svg{fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round}
+@media not all and (pointer:coarse){
+#corner-tools>#clock-start{flex-direction:row;gap:6px;width:auto;height:40px;padding:0 12px 0 9px;border:1px solid var(--c-line);border-radius:6px;background:var(--c-card);color:var(--c-ink);font:500 13px/1 var(--font-ui-ja);font-variant-numeric:tabular-nums;box-shadow:0 2px 8px rgba(60,45,15,.12)}
+#corner-tools>#clock-start:is(:hover,:active,[aria-expanded=true]){background:var(--c-hover)}
+#corner-tools>#clock-start.end{border-color:var(--ct-end);color:var(--ct-end)}
+#corner-tools>#clock-start svg{width:20px;height:20px;stroke-width:1.8}
+}
+#clock{position:absolute;z-index:69;left:0;top:0;width:172px;height:190px;pointer-events:none;color:var(--c-ink);font-family:var(--font-ui-ja);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+#clock[hidden]{display:none}
+#clock.end{--ct:var(--ct-end)}
+#clock.go{transition:transform .28s cubic-bezier(.2,.9,.3,1)}
+#clock>*{position:absolute;pointer-events:auto;touch-action:none}
+#clock>:not(.face){z-index:3}
+#clock .face{left:8px;top:32px;width:156px;height:156px;border-radius:50%;cursor:grab}
+#clock .face svg{display:block;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 2px 4px rgba(60,45,15,.2))}
+#clock .left{left:50%;top:68px;transform:translateX(-50%);min-width:58px;box-sizing:border-box;padding:0 6px;border:1px solid var(--c-line);border-radius:4px;background:var(--c-card);font-size:15px;font-weight:700;line-height:20px;font-variant-numeric:tabular-nums;text-align:center;pointer-events:none}
+#clock .left.rest{color:var(--c-sub)}
+#clock.end .left{border-color:var(--ct);background:var(--ct);color:var(--c-card)}
+#clock .lcd{left:50%;top:122px;transform:translateX(-50%);display:grid;place-items:center;width:88px;height:40px;box-sizing:border-box;border:1px solid var(--c-sub);border-radius:6px;background:var(--lcd);color:var(--c-sub);cursor:pointer}
+#clock .lcd.on{color:var(--c-ink)}
+#clock .lcd svg{display:block;width:64px;height:24px;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;overflow:visible}
+#clock .lcd .off{stroke-opacity:.09}
+#clock button{top:0;display:grid;place-items:center;box-sizing:border-box;width:48px;height:48px;padding:0;border:1px solid var(--c-line);border-radius:50%;background:var(--c-card);color:var(--c-ink);font:700 14px/1 var(--font-ui-ja);box-shadow:0 2px 6px rgba(60,45,15,.22);cursor:pointer}
+#clock button[hidden]{display:none}
+#clock button:active{background:var(--c-hover)}
+:is(#clock button,#clock-pop) svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+:is(#clock button,#clock-pop) .f{fill:currentColor}
+#clock .run{left:0}
+#clock .zero{left:0;top:auto;bottom:-6px}
+#clock .five{right:0;border-color:var(--ct);background:var(--ct);color:var(--c-card)}
+#clock .five:active{background:var(--ct);filter:brightness(.88)}
+#clock .fly{left:50%;top:22px;z-index:4;color:var(--ct);font-size:16px;font-weight:700;pointer-events:none;animation:clock-fly .7s ease-out forwards}
+@keyframes clock-fly{from{transform:translate(-50%,0)}to{transform:translate(-50%,-26px);opacity:0}}
+/* 書いている間は、後ろの箱を見えるようにして押せなくする */
+body.writing-by-touch #clock{opacity:.25}
+body.writing-by-touch #clock>*{pointer-events:none}
+#clock-pop{position:fixed;z-index:80;box-sizing:border-box;width:272px;padding:8px;border:1px solid var(--c-line);border-radius:6px;background:var(--c-card);box-shadow:0 2px 8px rgba(60,45,15,.2);color:var(--c-ink)}
+#clock-pop[hidden]{display:none}
+#clock-pop div{display:flex;gap:6px}
+#clock-pop div+div{margin-top:6px}
+#clock-pop button{flex:1 1 0;min-width:0;height:48px;padding:0;border:1px solid var(--c-line);border-radius:4px;background:none;color:inherit;font:700 16px/1 var(--font-ui-ja);cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+#clock-pop button:is(:hover,:active){background:var(--c-hover)}
+#clock-pop button:disabled{opacity:.38}
+#clock-pop .act button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border-color:transparent;font-size:10px}
+:is(#clock,#clock-pop) :focus-visible,#clock-start:focus-visible{outline:2px solid var(--c-focus);outline-offset:2px}
+@media (max-width:600px),(max-height:480px) and (pointer:coarse){#cw:has(#quickbar:not([style*="display: none"])) #corner-tools>#clock-start{display:none}}
+@media (prefers-reduced-motion:reduce){#clock.go{transition:none}#clock .fly{display:none}}
+</style>
+<script id="clock-ui">
+(function(){
+'use strict';
+// ---- 時間。丸い文字盤が残り（カウントダウン）、中の窓が経過（ストップウォッチ）。どのマップでも同じものを1つだけ出す ----
+const KEY='mindmap_clock_v1', MIN=60000, MAX=180*MIN;
+const touch=matchMedia('(pointer:coarse)');
+const html=t=>{ const d=document.createElement('template'); d.innerHTML=t.trim(); return d.content.firstChild; };
+const ico=d=>`<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const ICON={play:'<path class="f" d="M8 5.500v13l10.500-6.500z"/>',stop:'<path d="M9 6v12M15 6v12"/>',again:'<path d="M5 12a7 7 0 1 0 2.300-5.200M5 4v4h4"/>',zero:'<path d="M6 6l12 12M18 6 6 18"/>'};
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+
+// 動いている間は「終わる時刻」と「始めた時刻」だけを持つ。だから画面を閉じていても進む
+//  end: 終わる時刻（止まっていれば0）  left: 止めたときの残り  total: 決めた長さ  told: 終わりを知らせたか
+//  from: 始めた時刻（止まっていれば0）  ms: それまでにたまった経過  fx,fy: 画面の中の位置（0〜1）
+const EMPTY={open:false,end:0,left:0,total:0,told:true,from:0,ms:0,fx:1,fy:.04};
+let c={...EMPTY};
+function load(){
+try{
+const d=JSON.parse(localStorage.getItem(KEY)||'{}');
+for(const k in EMPTY) if(typeof d[k]===typeof EMPTY[k] && (typeof d[k]!=='number' || Number.isFinite(d[k]))) c[k]=d[k];
+}catch(_e){}
+}
+const save=()=>{ try{ localStorage.setItem(KEY,JSON.stringify(c)); }catch(_e){} };
+const left=()=>c.end ? clamp(c.end-Date.now(),0,MAX) : c.left;
+const spent=()=>Math.max(0,c.ms+(c.from ? Date.now()-c.from : 0));
+const ended=()=>c.total>0 && left()<=0;
+const pad=v=>String(v).padStart(2,'0');
+const leftText=()=>{ const s=Math.ceil(left()/1000); return Math.floor(s/60)+':'+pad(s%60); };
+const spentText=()=>{ const s=Math.floor(spent()/1000), h=Math.floor(s/3600); return (h?h+':':'')+pad(Math.floor(s/60)%60)+':'+pad(s%60); };
+
+// ---- 文字盤は1周60分。5分が1目盛り ----
+const at=(a,r)=>(50+Math.sin(a)*r).toFixed(2)+' '+(50-Math.cos(a)*r).toFixed(2);
+function pie(ms){
+const m=ms/MIN;
+if(m<=0) return '';
+if(m>=60) return 'M50 10a40 40 0 1 1 -.01 0Z';
+return `M50 50V10A40 40 0 ${m>30?1:0} 1 ${at(m/30*Math.PI,40)}Z`;
+}
+const ticks=Array.from({length:12},(_,i)=>`M${at(i*Math.PI/6,42)}L${at(i*Math.PI/6,46)}`).join('');
+// ---- デジタルの数字は7本の棒で描く ----
+const BARS=['M2.500 1H7.500','M9 2.500V7.500','M9 10.500V15.500','M2.500 17H7.500','M1 10.500V15.500','M1 2.500V7.500','M2.500 9H7.500'];
+const LIT=['012345','12','01346','01236','1256','02356','023456','012','0123456','012356'];
+function digits(text){
+let x=0, out='';
+for(const t of text){
+if(t===':'){ out+=`<path d="M${x+2} 5.800v.01M${x+1.5} 12.200v.01" stroke-width="2.800"/>`; x+=5.5; continue; }
+out+=`<g transform="translate(${x})">${BARS.map((d,i)=>`<path d="${d}"${LIT[t].includes(i)?'':' class="off"'}/>`).join('')}</g>`;
+x+=13;
+}
+return `<svg viewBox="0 0 ${x-3} 18" aria-hidden="true"><g transform="skewX(-5) translate(1)">${out}</g></svg>`;
+}
+
+const el=html(`<div id="clock" role="group" aria-label="時間" hidden><div class="face" role="button" tabindex="0" data-do="set" aria-label="残り時間を変える"><svg viewBox="0 0 100 100" aria-hidden="true"><defs><pattern id="clock-hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="var(--ct)" fill-opacity=".22"/><path d="M1.200 0V5" stroke="var(--ct)" stroke-width="1.900" stroke-opacity=".85"/></pattern></defs><circle cx="50" cy="50" r="48" fill="var(--c-card)" stroke="var(--c-line)"/><path class="all" fill="var(--ct)" fill-opacity=".1"/><path class="now" fill="url(#clock-hatch)" stroke="var(--ct)" stroke-width="1.600" stroke-linejoin="round"/><path d="${ticks}" stroke="var(--c-sub)" stroke-width="1.500" stroke-linecap="round"/><circle cx="50" cy="50" r="3" fill="var(--c-ink)"/></svg></div><b class="left"></b><div class="lcd" role="button" tabindex="0" data-do="run"></div><button type="button" class="run" data-do="run"></button><button type="button" class="five" data-do="five" aria-label="残りを5分ふやす">＋5</button><button type="button" class="zero" data-do="zero" aria-label="経過を0に戻す">${ico(ICON.again)}</button></div>`);
+const pop=html(`<div id="clock-pop" role="group" aria-label="残り時間" hidden><div>${[-5,-1,1,5].map(m=>`<button type="button" data-add="${m}" aria-label="${Math.abs(m)}分${m>0?'ふやす':'へらす'}">${m>0?'＋':'−'}${Math.abs(m)}</button>`).join('')}</div><div class="act"><button type="button" data-do="hold"></button><button type="button" data-do="again">${ico(ICON.again)}最初から</button><button type="button" data-do="clear">${ico(ICON.zero)}0にする</button></div></div>`);
+const start=html(`<button type="button" id="clock-start" aria-expanded="false" aria-controls="clock">${ico('<circle cx="12" cy="13" r="8"/><path d="M12 13V8.500M9.500 2.500h5M12 2.500V5"/><path class="fill" d="M12 13V7a6 6 0 0 1 6 6z"/>')}<span>時間</span></button>`);
+const $=s=>el.querySelector(s);
+cw.append(el);
+document.body.append(pop);
+document.getElementById('corner-tools').append(start);
+
+// ---- 置き場所。画面の大きさが変わっても、同じあたりに出す ----
+let x=0, y=0, tuck=0;
+const room=()=>[cw.clientWidth-el.offsetWidth-12,cw.clientHeight-el.offsetHeight-12];
+const move=()=>{ el.style.transform=`translate(${x}px,${y}px)`; };
+function place(){
+if(el.hidden) return;
+const [w,h]=room();
+y=6+clamp(c.fy,0,1)*Math.max(0,h);
+tuck=c.fx<0 ? -1 : c.fx>1 ? 1 : 0;
+x=tuck<0 ? 60-el.offsetWidth : tuck>0 ? cw.clientWidth-60 : 6+c.fx*Math.max(0,w);
+move();
+}
+function drop(){
+const [w,h]=room(), over=el.offsetWidth*.25;
+c.fx=x<-over ? -1 : x>w+12+over ? 2 : clamp((x-6)/Math.max(1,w),0,1);
+c.fy=clamp((y-6)/Math.max(1,h),0,1);
+save();
+place();
+}
+
+// ---- 操作 ----
+function add(min){
+const was=left(), fresh=was<=0;
+if(fresh) c.total=0;
+const now=clamp(was+min*MIN,0,MAX);
+c.total=now ? Math.max(now,c.total+now-was) : 0;
+c.left=now;
+c.end=now && (c.end || fresh) ? Date.now()+now : 0;
+c.told=!now;
+const f=html(`<span class="fly">${min>0?'＋':'−'}${Math.abs(min)}分</span>`);
+el.append(f);
+setTimeout(()=>f.remove(),800);
+}
+const DO={
+set:()=>{ if(pop.hidden) openPop(); else closePop(); },
+five:()=>add(5),
+run:()=>{ if(c.from){ c.ms=spent(); c.from=0; } else c.from=Date.now(); },
+zero:()=>{ c.ms=0; c.from=0; },
+hold:()=>{ if(c.end && !ended()){ c.left=left(); c.end=0; } else{ const n=left()||c.total; if(n){ c.left=n; c.end=Date.now()+n; c.told=false; } } },
+again:()=>{ const on=!!c.end; c.left=c.total; c.end=on && c.total ? Date.now()+c.total : 0; c.told=!c.total; },
+clear:()=>{ c.end=c.left=c.total=0; c.told=true; closePop(); }
+};
+function act(name){ DO[name]?.(); save(); paint(); schedule(); }
+function openPop(){
+pop.hidden=false;
+const r=el.getBoundingClientRect(), w=pop.offsetWidth, h=pop.offsetHeight;
+pop.style.left=clamp(r.left+r.width/2-w/2,8,innerWidth-w-8)+'px';
+pop.style.top=clamp(r.bottom+10+h>innerHeight-8 ? r.top-h-10 : r.bottom+10,8,innerHeight-h-8)+'px';
+}
+function closePop(){ pop.hidden=true; }
+
+// 動かさずに離したら押したことにする。ボタンの上からでも動かせる
+['mousedown','touchstart','touchmove','touchend','dblclick','contextmenu'].forEach(k=>[el,pop,start].forEach(t=>t.addEventListener(k,e=>{ e.stopPropagation(); if(k==='mousedown' || k==='contextmenu') e.preventDefault(); },{passive:!(k==='mousedown' || k==='contextmenu')})));
+el.addEventListener('pointerdown',e=>{
+if(e.button) return;
+e.stopPropagation();
+e.preventDefault();
+const name=e.target.closest('[data-do]')?.dataset.do, sx=e.clientX, sy=e.clientY, ox=x, oy=y;
+let moved=false;
+el.classList.remove('go');
+const go=q=>{
+if(q.pointerId!==e.pointerId || (!moved && Math.hypot(q.clientX-sx,q.clientY-sy)<8)) return;
+moved=true;
+closePop();
+x=ox+q.clientX-sx; y=oy+q.clientY-sy;
+move();
+};
+const end=q=>{
+if(q.pointerId!==e.pointerId) return;
+removeEventListener('pointermove',go,true); removeEventListener('pointerup',end,true); removeEventListener('pointercancel',end,true);
+el.classList.add('go');
+if(moved) drop();
+else if(q.type==='pointerup'){
+if(tuck){ c.fx=tuck<0 ? 0 : 1; save(); place(); }
+else act(name);
+}
+};
+addEventListener('pointermove',go,true); addEventListener('pointerup',end,true); addEventListener('pointercancel',end,true);
+});
+// キーボードで押したとき
+el.addEventListener('click',e=>{ e.stopPropagation(); if(!e.detail) act(e.target.closest('[data-do]')?.dataset.do); });
+[el,pop].forEach(t=>t.addEventListener('keydown',e=>{
+if(e.key!=='Enter' && e.key!==' ') return;
+e.stopPropagation();
+if(e.target.matches('[role=button]')){ e.preventDefault(); act(e.target.dataset.do); }
+}));
+pop.addEventListener('click',e=>{
+const b=e.target.closest('button');
+if(!b) return;
+if(b.dataset.add) add(+b.dataset.add);
+act(b.dataset.do);
+});
+document.addEventListener('pointerdown',e=>{ if(!pop.hidden && !pop.contains(e.target) && !el.contains(e.target)) closePop(); },true);
+window.addEventListener('keydown',e=>{ if(e.key==='Escape' && !pop.hidden){ e.stopImmediatePropagation(); closePop(); } },true);
+start.addEventListener('click',()=>{ c.open=!c.open; if(c.open && (c.fx<0 || c.fx>1)) c.fx=c.fx<0 ? 0 : 1; closePop(); save(); el.classList.remove('go'); paint(); place(); schedule(); });
+
+// ---- 描く ----
+let shown=0, easing=0, ready=false;
+const put=(node,key,value,draw)=>{ if(node.dataset[key]!==value){ node.dataset[key]=value; draw(value); } };
+function drawNow(){ $('.now').setAttribute('d',pie(shown)); }
+function ease(){
+const gap=left()-shown;
+shown=Math.abs(gap)<400 || matchMedia('(prefers-reduced-motion:reduce)').matches ? left() : shown+gap*.2;
+drawNow();
+easing=Math.abs(left()-shown)>=400 ? requestAnimationFrame(ease) : 0;
+}
+function paint(){
+const end=ended();
+if(end && !c.told && ready){ c.told=true; c.end=0; c.left=0; save(); showToast('時間です'); navigator.vibrate?.(200); }
+el.hidden=!c.open;
+start.setAttribute('aria-expanded',c.open);
+start.classList.toggle('end',end && !c.open);
+// しまっている間は、残りをボタンに出す
+const label=!c.open && end ? '終わり' : !c.open && c.end ? leftText() : '時間';
+put(start,'t',label,t=>{ start.querySelector('span').textContent=t; start.setAttribute('aria-label',t==='時間' ? t : '時間 '+t); });
+if(!c.open) return;
+el.classList.toggle('end',end);
+$('.all').setAttribute('d',pie(c.total));
+if(!easing) ease();
+const l=$('.left');
+l.textContent=leftText();
+l.classList.toggle('rest',!c.end && !end);
+const lcd=$('.lcd'), on=!!c.from;
+lcd.classList.toggle('on',on);
+put(lcd,'t',spentText(),t=>{ lcd.innerHTML=digits(t); lcd.setAttribute('aria-label','経過 '+t); });
+put($('.run'),'i',on?'stop':'play',k=>{ $('.run').innerHTML=ico(ICON[k]); $('.run').setAttribute('aria-label',on?'経過を止める':'経過を計る'); });
+$('.zero').hidden=on || !c.ms;
+const hold=pop.querySelector('[data-do=hold]');
+put(hold,'i',c.end?'stop':'play',k=>{ hold.innerHTML=ico(ICON[k])+(k==='stop'?'止める':'動かす'); });
+pop.querySelectorAll('.act button').forEach(b=>{ b.disabled=!c.total; });
+}
+// 何も動いていないときは、時計を回さない
+let timer=0;
+function schedule(){
+const need=!!(c.end || c.from);
+if(need && !timer) timer=setInterval(paint,250);
+if(!need && timer){ clearInterval(timer); timer=0; }
+}
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden){ paint(); schedule(); } });
+// 別のタブで変えたときも、同じ時間にそろえる
+window.addEventListener('storage',e=>{ if(e.key===KEY){ load(); paint(); place(); schedule(); } });
+// 開いた直後は紙の大きさが決まっていないので、決まるたびに置き直す
+new ResizeObserver(()=>{ closePop(); el.classList.remove('go'); place(); }).observe(cw);
+const before=window.syncTableStart;
+window.syncTableStart=busy=>{ before?.(busy); start.hidden=touch.matches ? busy : !!window.picking; };
+load();
+paint();
+place();
+schedule();
+// 閉じている間に終わっていたら、画面が出てから知らせる
+setTimeout(()=>{ ready=true; paint(); },900);
+})();
+</script>
