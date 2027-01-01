@@ -13117,7 +13117,7 @@ zero:()=>{ c.ms=0; c.from=0; },
 hold:()=>{ if(c.end && !ended()){ c.left=left(); c.end=0; } else{ const n=left()||c.total; if(n){ c.left=n; c.end=Date.now()+n; c.told=false; } } },
 again:()=>{ const on=!!c.end; c.left=c.total; c.end=on && c.total ? Date.now()+c.total : 0; c.told=!c.total; },
 shut:()=>closePop(),
-clear:()=>{ c.end=c.left=c.total=0; c.told=true; c.name=''; }
+clear:()=>{ c.end=c.left=c.total=0; c.told=true; }
 };
 function act(name){ DO[name]?.(); save(); paint(); schedule(); }
 function openPop(){
@@ -13213,12 +13213,13 @@ tag.hidden=!c.name;
 if(tag.textContent!==c.name) tag.textContent=c.name;
 if(!naming() && field.value!==c.name) field.value=c.name;
 const l=$('.left');
-l.textContent=leftText();
+// 終わったら、数字の代わりに文字で見せる
+l.textContent=end ? '終わり' : leftText();
 l.classList.toggle('rest',!c.end && !end);
 const lcd=$('.lcd'), on=!!c.from;
 lcd.classList.toggle('on',on);
 put(lcd,'t',spentText(),t=>{ lcd.innerHTML=digits(t); });
-pop.querySelector('[data-v=left]').textContent=leftText();
+pop.querySelector('[data-v=left]').textContent=end ? '終わり' : leftText();
 pop.querySelector('[data-v=spent]').textContent=spentText();
 [['hold',c.end],['run',c.from]].forEach(([name,going])=>{ const b=pop.querySelector(`[data-do=${name}]`); put(b,'i',going?'stop':'play',k=>{ b.innerHTML=ico(ICON[k])+(k==='stop'?'止める':'動かす'); }); });
 ['hold','again','clear'].forEach(k=>{ pop.querySelector(`[data-do=${k}]`).disabled=!c.total; });
