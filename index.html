@@ -12969,7 +12969,8 @@ window.askFrom=button=>{ if(pop.hidden) open(button); else close(); };
 #clock .face svg{display:block;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 3px 6px rgba(30,25,50,.35))}
 #clock .left{left:50%;top:36px;transform:translateX(-50%);min-width:58px;box-sizing:border-box;padding:0 6px;border-radius:4px;background:#fff;color:#1d2233;font-size:15px;font-weight:700;line-height:22px;font-variant-numeric:tabular-nums;text-align:center}
 #clock .left.rest{color:#6a6f86}
-#clock.end .left{color:#9a2a18}
+#clock.end .left{color:#c8200c}
+#clock-pop.end [data-v=left]{color:var(--c-danger)}
 #clock .lcd{left:50%;top:90px;transform:translateX(-50%);display:grid;place-items:center;width:88px;height:40px;box-sizing:border-box;border-radius:5px;background:var(--lcd);color:var(--lcd-ink)}
 #clock .lcd:not(.on) svg{opacity:.6}
 #clock .lcd svg{display:block;width:64px;height:24px;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;overflow:visible}
@@ -13232,14 +13233,14 @@ tag.hidden=!c.name;
 if(tag.textContent!==c.name) tag.textContent=c.name;
 if(!naming() && field.value!==c.name) field.value=c.name;
 const l=$('.left');
-// 終わったら、数字の代わりに文字で見せる
-l.firstChild.textContent=end ? '終わり' : leftText();
-l.lastChild.textContent=end ? '' : totalText();
+l.firstChild.textContent=leftText();
+l.lastChild.textContent=totalText();
 l.classList.toggle('rest',!c.end && !end);
 const lcd=$('.lcd'), on=!!c.from;
 lcd.classList.toggle('on',on);
 put(lcd,'t',spentText(),t=>{ lcd.innerHTML=digits(t); });
-pop.querySelector('[data-v=left]').textContent=end ? '終わり' : leftText();
+pop.querySelector('[data-v=left]').textContent=leftText();
+pop.classList.toggle('end',end);
 pop.querySelector('[data-v=spent]').textContent=spentText();
 pop.querySelector('[data-v=total]').textContent=totalText();
 ['leftAt','spentAt'].forEach(k=>{ pop.querySelector(`[data-v=${k}]`).textContent=sinceText(c[k]); });
