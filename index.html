@@ -10794,7 +10794,6 @@ fit();
 #corner-tools>button svg{width:30px;height:30px;flex:none;stroke-width:1.9}
 #corner-tools>button svg .fill{fill:currentColor;stroke:none}
 #corner-tools>button:active{background:var(--key);filter:brightness(.86);transform:scale(.95)}
-#pick-bar .pick-main [data-act=text]{flex:1.7 1 0}
 #corner-tools>button[hidden]{display:none}
 /* 箱を選んでいる間は、下のメニューの上、全体表示の右に並べる。色や「その他」を開いたら場所をゆずる */
 @media (max-width:600px),(max-height:480px) and (pointer:coarse){
@@ -10816,7 +10815,7 @@ const start=html(`<button type="button" id="pick-start" aria-label="囲んで選
 const tidy=html(`<button type="button" id="tidy-start" aria-label="自動整列" hidden>${SVG('<rect class="fill" x="2" y="9" width="7" height="6" rx="1.2"/><rect class="fill" x="15" y="2.500" width="7" height="5" rx="1.2"/><rect class="fill" x="15" y="9.500" width="7" height="5" rx="1.2"/><rect class="fill" x="15" y="16.500" width="7" height="5" rx="1.2"/><path d="M9 12h6M15 5h-1.500q-1.500 0-1.500 1.500v11q0 1.500 1.500 1.500H15"/>')}整列</button>`);
 const layer=html('<div id="pick-layer" hidden><svg aria-hidden="true"><path d=""/></svg></div>');
 const item=(act,label,d)=>`<button type="button" data-act="${act}">${SVG(d)}${label}</button>`;
-const bar=html(`<div id="pick-bar" role="toolbar" aria-label="囲んで選んだ箱の操作" hidden><div class="pick-tones" role="group" aria-label="箱の色" hidden></div><div class="pick-main"><b role="status"></b>${item('text','テキストコピー','<path d="M5 6h14M5 11h14M5 16h9"/>')}${item('ask','AI相談','<path d="M5.500 4.500h13A2.500 2.500 0 0 1 21 7v7.500a2.500 2.500 0 0 1-2.500 2.500H12l-5 4v-4H5.500A2.500 2.500 0 0 1 3 14.500V7a2.500 2.500 0 0 1 2.500-2.500z"/><path d="M8 9h8M8 12.700h5"/>')}${item('tone','色','<circle cx="12" cy="7.500" r="4.500"/><circle cx="7.500" cy="15.500" r="4.500"/><circle cx="16.500" cy="15.500" r="4.500"/>')}${item('delete','削除','<path d="M4 6.500h16M9 6.500V4h6v2.500M6 6.500l1 14h10l1-14M10 10.500v6M14 10.500v6"/>')}${item('end','やめる','<path d="M6 6l12 12M18 6L6 18"/>')}</div></div>`);
+const bar=html(`<div id="pick-bar" role="toolbar" aria-label="囲んで選んだ箱の操作" hidden><div class="pick-tones" role="group" aria-label="箱の色" hidden></div><div class="pick-main"><b role="status"></b>${item('text','コピー','<path d="M5 6h14M5 11h14M5 16h9"/>')}${item('ask','AI相談','<path d="M5.500 4.500h13A2.500 2.500 0 0 1 21 7v7.500a2.500 2.500 0 0 1-2.500 2.500H12l-5 4v-4H5.500A2.500 2.500 0 0 1 3 14.500V7a2.500 2.500 0 0 1 2.500-2.500z"/><path d="M8 9h8M8 12.700h5"/>')}${item('tone','色','<circle cx="12" cy="7.500" r="4.500"/><circle cx="7.500" cy="15.500" r="4.500"/><circle cx="16.500" cy="15.500" r="4.500"/>')}${item('delete','削除','<path d="M4 6.500h16M9 6.500V4h6v2.500M6 6.500l1 14h10l1-14M10 10.500v6M14 10.500v6"/>')}${item('end','やめる','<path d="M6 6l12 12M18 6L6 18"/>')}</div></div>`);
 const tones=bar.firstElementChild, loop=layer.querySelector('path');
 const act=name=>bar.querySelector(`[data-act=${name}]`);
 const TONE_NAMES={kaki:'薄い柿',ai:'濃い藍',wakaba:'薄い若葉',sticker:'黄色',hai:'灰色（後回し）'};
