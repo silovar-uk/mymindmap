@@ -12955,12 +12955,10 @@ window.askFrom=button=>{ if(pop.hidden) open(button); else close(); };
 #clock.end{--face:#b3341f;--hand:#fff;--on-hand:#9a2a18}
 #corner-tools>#clock-start{--key:#3d4a8a;order:5;display:flex;align-items:center;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;font-variant-numeric:tabular-nums}
 #corner-tools>#clock-start[hidden]{display:none}
-#corner-tools>#clock-start.end{--key:#b3341f}
 #clock-start svg{fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round}
 @media not all and (pointer:coarse){
 #corner-tools>#clock-start{flex-direction:row;gap:6px;width:auto;height:40px;padding:0 12px 0 9px;border:1px solid var(--c-line);border-radius:6px;background:var(--c-card);color:var(--c-ink);font:500 13px/1 var(--font-ui-ja);font-variant-numeric:tabular-nums;box-shadow:0 2px 8px rgba(60,45,15,.12)}
 #corner-tools>#clock-start:is(:hover,:active,[aria-expanded=true]){background:var(--c-hover)}
-#corner-tools>#clock-start.end{border-color:var(--c-danger);color:var(--c-danger)}
 #corner-tools>#clock-start svg{width:20px;height:20px;stroke-width:1.8}
 }
 #clock{position:absolute;z-index:69;left:0;top:0;width:172px;height:190px;pointer-events:none;color:var(--c-ink);font-family:var(--font-ui-ja);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
@@ -13029,7 +13027,7 @@ const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 // 動いている間は「終わる時刻」と「始めた時刻」だけを持つ。だから画面を閉じていても進む
 //  end: 終わる時刻（止まっていれば0）  left: 止めたときの残り  total: 決めた長さ  told: 終わりを知らせたか
 //  from: 始めた時刻（止まっていれば0）  ms: それまでにたまった経過  fx,fy: 画面の中の位置（0〜1）
-// 出しているかどうかは覚えない。開いたときはいつもしまっておき、左下のボタンを押したときだけ出す
+// 出しているかどうかは覚えない。開いたときはいつもしまっておき、左下のボタンを押したときと、残りが終わったときだけ出す
 let open=false;
 const EMPTY={end:0,left:0,total:0,told:true,from:0,ms:0,fx:1,fy:.04};
 let c={...EMPTY};
@@ -13185,12 +13183,16 @@ easing=Math.abs(left()-shown)>=400 ? requestAnimationFrame(ease) : 0;
 }
 function paint(){
 const end=ended();
-if(end && !c.told && ready){ c.told=true; c.end=0; c.left=0; save(); showToast('時間です'); navigator.vibrate?.(200); }
+if(end && !c.told && ready){ c.told=true; c.end=0; c.left=0;
+// しまってあっても、画面のはしに寄せてあっても、終わったら見えるところへ出す
+if(c.fx<0 || c.fx>1) c.fx=c.fx<0 ? 0 : 1;
+open=true; el.hidden=false; place();
+save(); showToast('時間です'); navigator.vibrate?.(200);
+}
 el.hidden=!open;
 start.setAttribute('aria-expanded',open);
-start.classList.toggle('end',end && !open);
 // しまっている間は、残りをボタンに出す
-const label=!open && end ? '終わり' : !open && c.end ? leftText() : '時間';
+const label=!open && c.end ? leftText() : '時間';
 put(start,'t',label,t=>{ start.querySelector('span').textContent=t; start.setAttribute('aria-label',t==='時間' ? t : '時間 '+t); });
 if(!open) return;
 el.classList.toggle('end',end);
