@@ -12857,3 +12857,77 @@ t.finished.finally(()=>{ cw.style.viewTransitionName=''; root.classList.remove('
 },true);
 })();
 </script>
+
+<style id="ask-style">
+#corner-tools>#ask-start{--key:#7d3a5c;order:4;display:flex;align-items:center;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+#corner-tools>#ask-start[hidden]{display:none}
+#ask-start svg{fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round}
+#ask-start:focus-visible,#ask-pop a:focus-visible{outline:2px solid var(--c-focus);outline-offset:2px}
+@media not all and (pointer:coarse){
+#corner-tools{left:60px;bottom:12px}
+#corner-tools>#ask-start{flex-direction:row;gap:6px;width:auto;height:40px;padding:0 12px 0 9px;border:1px solid var(--c-line);border-radius:6px;background:var(--c-card);color:var(--c-ink);font:500 13px/1 var(--font-ui-ja);box-shadow:0 2px 8px rgba(60,45,15,.12)}
+#corner-tools>#ask-start:is(:hover,:active,[aria-expanded=true]){background:var(--c-hover)}
+#corner-tools>#ask-start svg{width:20px;height:20px;stroke-width:1.8}
+}
+#ask-pop{position:fixed;z-index:80;display:flex;flex-direction:column;box-sizing:border-box;width:168px;padding:4px;background:var(--c-card);border:1px solid var(--c-line);border-radius:6px;box-shadow:0 2px 8px rgba(60,45,15,.2);color:var(--c-ink)}
+#ask-pop[hidden]{display:none}
+#ask-pop a{display:flex;align-items:center;justify-content:space-between;height:48px;padding:0 12px;border-radius:4px;color:inherit;font:600 15px/1 var(--font-ui-ja);text-decoration:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+#ask-pop a+a{border-top:1px solid var(--c-line)}
+#ask-pop a:is(:hover,:active){background:var(--c-hover)}
+#ask-pop svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;opacity:.6}
+</style>
+<script id="ask-ui">
+(function(){
+'use strict';
+// ---- AI相談。灰色の箱を除いた全体のテキストを、ClaudeかChatGPTの入力欄へ渡す ----
+const touch=matchMedia('(pointer:coarse)');
+const html=t=>{ const d=document.createElement('template'); d.innerHTML=t.trim(); return d.content.firstChild; };
+const svg=d=>`<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const PLACES={claude:['Claude','https://claude.ai/new'],chatgpt:['ChatGPT','https://chatgpt.com/']};
+// URLに入れる文字数（変換後）の上限。超えるときは空で開き、貼り付けてもらう
+const urlLimit=()=>touch.matches ? 2000 : 8000;
+const start=html(`<button type="button" id="ask-start" aria-haspopup="true" aria-expanded="false" aria-controls="ask-pop">${svg('<path d="M5.500 4.500h13A2.500 2.500 0 0 1 21 7v7.500a2.500 2.500 0 0 1-2.500 2.500H12l-5 4v-4H5.500A2.500 2.500 0 0 1 3 14.500V7a2.500 2.500 0 0 1 2.500-2.500z"/><path d="M8 9h8M8 12.700h5"/>')}AI相談</button>`);
+const pop=html(`<div id="ask-pop" role="group" aria-label="AI相談" hidden>${Object.entries(PLACES).map(([k,[name,url]])=>`<a data-ask="${k}" href="${url}" target="_blank" rel="noopener noreferrer">${name}${svg('<path d="M8 5h11v11M19 5 6 18"/>')}</a>`).join('')}</div>`);
+document.getElementById('corner-tools').append(start);
+document.body.append(pop);
+const mapText=()=>selectionText(new Set(nodes.filter(n=>n.tone!=='hai').map(n=>n.id)));
+function close(){ pop.hidden=true; start.setAttribute('aria-expanded','false'); }
+function open(){
+if(!mapText()){ showToast('送る箱がありません','warn'); return; }
+pop.hidden=false;
+start.setAttribute('aria-expanded','true');
+const b=start.getBoundingClientRect();
+pop.style.left=Math.max(8,Math.min(b.left,innerWidth-pop.offsetWidth-8))+'px';
+pop.style.top=Math.max(8,b.top-pop.offsetHeight-8)+'px';
+}
+function askUrl(base,text){
+try{ const q=encodeURIComponent(text); return q.length<=urlLimit() ? base+'?q='+q : base; }
+catch(_e){ return base; }
+}
+// 書いている途中や選んでいる箱を、押しても変えない
+[start,pop].forEach(el=>{
+el.addEventListener('mousedown',e=>{ e.stopPropagation(); e.preventDefault(); });
+el.addEventListener('touchstart',e=>e.stopPropagation(),{passive:true});
+});
+start.addEventListener('click',()=>{ if(pop.hidden) open(); else close(); });
+pop.addEventListener('click',e=>{
+const a=e.target.closest('a');
+if(!a) return;
+const text=mapText(), [name,base]=PLACES[a.dataset.ask];
+a.href=askUrl(base,text);
+const filled=a.href.includes('?q=');
+// 開く前に全文をコピーしておく。入力欄に入らなかったときも貼り付ければ済む
+let job;
+try{ job=navigator.clipboard.writeText(text); }catch(err){ job=Promise.reject(err); }
+job.then(()=>showToast(filled ? '全文をコピーして開きました' : `長いので、${name}に貼り付けてください（コピー済み）`))
+.catch(()=>{ if(filled) showToast('コピーはできませんでした','warn'); else window.showTextSheet(text); });
+close();
+});
+document.addEventListener('pointerdown',e=>{ if(!pop.hidden && !pop.contains(e.target) && !start.contains(e.target)) close(); },true);
+window.addEventListener('keydown',e=>{ if(e.key==='Escape' && !pop.hidden){ e.stopImmediatePropagation(); close(); start.focus({preventScroll:true}); } },true);
+window.addEventListener('resize',close);
+// スマホでは「表・囲む・整列」と一緒に出し入れする。PCではいつも出す
+const before=window.syncTableStart;
+window.syncTableStart=busy=>{ before?.(busy); start.hidden=touch.matches ? busy : !!window.picking; if(start.hidden) close(); };
+})();
+</script>
