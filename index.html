@@ -12991,13 +12991,14 @@ body.writing-by-touch #clock{opacity:.25;pointer-events:none}
 #clock-pop{position:fixed;z-index:80;box-sizing:border-box;width:272px;padding:8px;border:1px solid var(--c-line);border-radius:6px;background:var(--c-card);box-shadow:0 2px 8px rgba(60,45,15,.2);color:var(--c-ink)}
 #clock-pop[hidden]{display:none}
 #clock-pop section+section{margin-top:8px;padding-top:8px;border-top:1px solid var(--c-line)}
-#clock-pop h3{display:flex;align-items:baseline;gap:8px;margin:0 4px 6px;font:700 13px/20px var(--font-ui-ja)}
+#clock-pop h3{display:flex;align-items:baseline;gap:8px;margin:2px 4px 8px;font:700 13px/20px var(--font-ui-ja)}
 #clock-pop h3 span{font-size:16px;font-variant-numeric:tabular-nums}
 #clock-pop div{display:flex;gap:6px}
 #clock-pop div+div{margin-top:6px}
 #clock-pop button{flex:1 1 0;min-width:0;height:48px;padding:0;border:1px solid var(--c-line);border-radius:4px;background:none;color:inherit;font:700 16px/1 var(--font-ui-ja);cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 #clock-pop button:is(:hover,:active){background:var(--c-hover)}
 #clock-pop button:disabled{opacity:.38}
+#clock-pop .shut{position:absolute;right:0;top:0;display:grid;place-items:center;width:44px;height:40px;border-color:transparent}
 #clock-pop .act button{display:flex;align-items:center;justify-content:center;gap:4px;height:44px;font-size:12px;white-space:nowrap}
 #clock-pop .act button.main{border-color:var(--c-on);background:var(--c-on);color:var(--c-on-ink)}
 :is(#clock,#clock-pop button):focus-visible,#clock-start:focus-visible{outline:2px solid var(--c-focus);outline-offset:2px}
@@ -13012,7 +13013,7 @@ const KEY='mindmap_clock_v1', MIN=60000, MAX=180*MIN;
 const touch=matchMedia('(pointer:coarse)');
 const html=t=>{ const d=document.createElement('template'); d.innerHTML=t.trim(); return d.content.firstChild; };
 const ico=d=>`<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
-const ICON={play:'<path class="f" d="M8 5.500v13l10.500-6.500z"/>',stop:'<path d="M9 6v12M15 6v12"/>',again:'<path d="M5 12a7 7 0 1 0 2.300-5.200M5 4v4h4"/>',zero:'<path d="M6 6l12 12M18 6 6 18"/>'};
+const ICON={play:'<path class="f" d="M8 5.500v13l10.500-6.500z"/>',stop:'<path d="M9 6v12M15 6v12"/>',again:'<path d="M5 12a7 7 0 1 0 2.300-5.200M5 4v4h4"/>',close:'<path d="M6 6l12 12M18 6 6 18"/>'};
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 
 // 動いている間は「終わる時刻」と「始めた時刻」だけを持つ。だから画面を閉じていても進む
@@ -13060,7 +13061,7 @@ return `<svg viewBox="0 0 ${x-3} 18" aria-hidden="true"><g transform="skewX(-5) 
 
 const el=html(`<div id="clock" role="button" tabindex="0" aria-haspopup="true" aria-controls="clock-pop" aria-label="時間のメニュー" hidden><div class="face"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="49" fill="var(--face)" stroke="#fff" stroke-opacity=".5" stroke-width="1"/><path class="all" fill="#fff" fill-opacity=".2"/><path class="now" fill="var(--hand)"/><path d="${ticks}" stroke="#fff" stroke-opacity=".85" stroke-width="1.800" stroke-linecap="round"/><circle cx="50" cy="50" r="3.500" fill="#fff"/></svg></div><b class="left"></b><div class="lcd"></div></div>`);
 const key=(name,icon,label,cls='')=>`<button type="button" data-do="${name}" class="${cls}">${icon ? ico(ICON[icon]) : ''}${label}</button>`;
-const pop=html(`<div id="clock-pop" role="group" aria-label="時間" hidden><section aria-label="残り"><h3>残り<span data-v="left"></span></h3><div>${[-5,-1,1,5].map(m=>`<button type="button" data-add="${m}" aria-label="${Math.abs(m)}分${m>0?'ふやす':'へらす'}">${m>0?'＋':'−'}${Math.abs(m)}</button>`).join('')}</div><div class="act">${key('hold','','','main')}${key('again','again','最初から')}${key('clear','zero','0にする')}</div></section><section aria-label="経過"><h3>経過<span data-v="spent"></span></h3><div class="act">${key('run','','','main')}${key('zero','zero','0にする')}</div></section></div>`);
+const pop=html(`<div id="clock-pop" role="group" aria-label="時間" hidden><button type="button" class="shut" data-do="shut" aria-label="閉じる">${ico(ICON.close)}</button><section aria-label="残り"><h3>残り<span data-v="left"></span></h3><div>${[-5,-1,1,5].map(m=>`<button type="button" data-add="${m}" aria-label="${Math.abs(m)}分${m>0?'ふやす':'へらす'}">${m>0?'+':'−'}${Math.abs(m)}m</button>`).join('')}</div><div class="act">${key('hold','','','main')}${key('again','again','最初から')}${key('clear','','0にする')}</div></section><section aria-label="経過"><h3>経過<span data-v="spent"></span></h3><div class="act">${key('run','','','main')}${key('zero','','0にする')}</div></section></div>`);
 const start=html(`<button type="button" id="clock-start" aria-expanded="false" aria-controls="clock">${ico('<circle cx="12" cy="13" r="8"/><path d="M12 13V8.500M9.500 2.500h5M12 2.500V5"/><path class="fill" d="M12 13V7a6 6 0 0 1 6 6z"/>')}<span>時間</span></button>`);
 const $=s=>el.querySelector(s);
 cw.append(el);
@@ -13096,7 +13097,7 @@ c.total=now ? Math.max(now,c.total+now-was) : 0;
 c.left=now;
 c.end=now && (c.end || fresh) ? Date.now()+now : 0;
 c.told=!now;
-const f=html(`<span class="fly">${min>0?'＋':'−'}${Math.abs(min)}分</span>`);
+const f=html(`<span class="fly">${min>0?'+':'−'}${Math.abs(min)}m</span>`);
 el.append(f);
 setTimeout(()=>f.remove(),800);
 }
@@ -13105,6 +13106,7 @@ run:()=>{ if(c.from){ c.ms=spent(); c.from=0; } else c.from=Date.now(); },
 zero:()=>{ c.ms=0; c.from=0; },
 hold:()=>{ if(c.end && !ended()){ c.left=left(); c.end=0; } else{ const n=left()||c.total; if(n){ c.left=n; c.end=Date.now()+n; c.told=false; } } },
 again:()=>{ const on=!!c.end; c.left=c.total; c.end=on && c.total ? Date.now()+c.total : 0; c.told=!c.total; },
+shut:()=>closePop(),
 clear:()=>{ c.end=c.left=c.total=0; c.told=true; }
 };
 function act(name){ DO[name]?.(); save(); paint(); schedule(); }
