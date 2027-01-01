@@ -13022,7 +13022,11 @@ body.writing-by-touch #clock{opacity:.25;pointer-events:none}
 #clock-pop .act button{display:flex;align-items:center;justify-content:center;gap:4px;height:44px;font-size:12px;white-space:nowrap}
 #clock-pop .act button.main{border-color:var(--c-on);background:var(--c-on);color:var(--c-on-ink)}
 :is(#clock,#clock-pop button):focus-visible,#clock-start:focus-visible{outline:2px solid var(--c-focus);outline-offset:2px}
-@media (max-width:600px),(max-height:480px) and (pointer:coarse){#cw:has(#quickbar:not([style*="display: none"])) #corner-tools>#clock-start{display:none}}
+/* 箱を選んでいる間も5つを1列に収める。狭い画面では幅を縮める */
+@media (max-width:600px),(max-height:480px) and (pointer:coarse){
+#cw:has(#quickbar:not([style*="display: none"])) #corner-tools{flex-wrap:nowrap;gap:6px}
+#cw:has(#quickbar:not([style*="display: none"])) #corner-tools>button{flex:0 1 60px;min-width:0}
+}
 @media (prefers-reduced-motion:reduce){#clock.go{transition:none}#clock .fly{display:none}}
 </style>
 <script id="clock-ui">
