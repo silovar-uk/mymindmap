@@ -10816,7 +10816,7 @@ const start=html(`<button type="button" id="pick-start" aria-label="囲んで選
 const tidy=html(`<button type="button" id="tidy-start" aria-label="自動整列" hidden>${SVG('<rect class="fill" x="2" y="9" width="7" height="6" rx="1.2"/><rect class="fill" x="15" y="2.500" width="7" height="5" rx="1.2"/><rect class="fill" x="15" y="9.500" width="7" height="5" rx="1.2"/><rect class="fill" x="15" y="16.500" width="7" height="5" rx="1.2"/><path d="M9 12h6M15 5h-1.500q-1.500 0-1.500 1.500v11q0 1.500 1.500 1.500H15"/>')}整列</button>`);
 const layer=html('<div id="pick-layer" hidden><svg aria-hidden="true"><path d=""/></svg></div>');
 const item=(act,label,d)=>`<button type="button" data-act="${act}">${SVG(d)}${label}</button>`;
-const bar=html(`<div id="pick-bar" role="toolbar" aria-label="囲んで選んだ箱の操作" hidden><div class="pick-tones" role="group" aria-label="箱の色" hidden></div><div class="pick-main"><b role="status"></b>${item('text','テキストコピー','<path d="M5 6h14M5 11h14M5 16h9"/>')}${item('tone','色','<circle cx="12" cy="7.500" r="4.500"/><circle cx="7.500" cy="15.500" r="4.500"/><circle cx="16.500" cy="15.500" r="4.500"/>')}${item('delete','削除','<path d="M4 6.500h16M9 6.500V4h6v2.500M6 6.500l1 14h10l1-14M10 10.500v6M14 10.500v6"/>')}${item('end','やめる','<path d="M6 6l12 12M18 6L6 18"/>')}</div></div>`);
+const bar=html(`<div id="pick-bar" role="toolbar" aria-label="囲んで選んだ箱の操作" hidden><div class="pick-tones" role="group" aria-label="箱の色" hidden></div><div class="pick-main"><b role="status"></b>${item('text','テキストコピー','<path d="M5 6h14M5 11h14M5 16h9"/>')}${item('ask','AI相談','<path d="M5.500 4.500h13A2.500 2.500 0 0 1 21 7v7.500a2.500 2.500 0 0 1-2.500 2.500H12l-5 4v-4H5.500A2.500 2.500 0 0 1 3 14.500V7a2.500 2.500 0 0 1 2.500-2.500z"/><path d="M8 9h8M8 12.700h5"/>')}${item('tone','色','<circle cx="12" cy="7.500" r="4.500"/><circle cx="7.500" cy="15.500" r="4.500"/><circle cx="16.500" cy="15.500" r="4.500"/>')}${item('delete','削除','<path d="M4 6.500h16M9 6.500V4h6v2.500M6 6.500l1 14h10l1-14M10 10.500v6M14 10.500v6"/>')}${item('end','やめる','<path d="M6 6l12 12M18 6L6 18"/>')}</div></div>`);
 const tones=bar.firstElementChild, loop=layer.querySelector('path');
 const act=name=>bar.querySelector(`[data-act=${name}]`);
 const TONE_NAMES={kaki:'薄い柿',ai:'濃い藍',wakaba:'薄い若葉',sticker:'黄色',hai:'灰色（後回し）'};
@@ -10836,7 +10836,7 @@ bar.hidden=!window.picking || !!grab?.on;
 if(!window.picking) return;
 const list=[...selectedNodeIds].map(nb).filter(Boolean);
 bar.querySelector('b').textContent=list.length+'件';
-['text','tone','delete'].forEach(k=>{ act(k).disabled=!list.length; });
+['text','ask','tone','delete'].forEach(k=>{ act(k).disabled=!list.length; });
 tones.hidden=!list.length || !showTones || (points.size>0 && tones.hidden);
 act('tone').setAttribute('aria-expanded',String(!tones.hidden));
 TONE_ORDER.forEach((tone,i)=>{
@@ -10964,6 +10964,7 @@ tidy.addEventListener('click',()=>document.getElementById('b-auto').click());
 bar.addEventListener('click',e=>{
 switch(e.target.closest('[data-act]')?.dataset.act){
 case 'text': window.copyAsText(selectionText()); break;
+case 'ask': window.askFrom(act('ask')); break;
 case 'tone': showTones=!showTones; sync(); break;
 case 'delete': runQuickbarAction('delete'); end(); break;
 case 'end': end(); break;
@@ -12872,6 +12873,10 @@ t.finished.finally(()=>{ cw.style.viewTransitionName=''; root.classList.remove('
 #ask-pop{position:fixed;z-index:80;display:flex;flex-direction:column;box-sizing:border-box;width:168px;padding:4px;background:var(--c-card);border:1px solid var(--c-line);border-radius:6px;box-shadow:0 2px 8px rgba(60,45,15,.2);color:var(--c-ink)}
 #ask-pop[hidden]{display:none}
 #ask-pop a{display:flex;align-items:center;justify-content:space-between;height:48px;padding:0 12px;border-radius:4px;color:inherit;font:600 15px/1 var(--font-ui-ja);text-decoration:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+#ask-pop .ask-range{display:flex;gap:4px;margin-bottom:4px;padding-bottom:4px;border-bottom:1px solid var(--c-line)}
+#ask-pop .ask-range[hidden]{display:none}
+#ask-pop .ask-range button{flex:1 1 auto;height:40px;padding:0 8px;border:0;border-radius:4px;background:none;color:var(--c-sub);font:700 13px/1 var(--font-ui-ja);white-space:nowrap;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+#ask-pop .ask-range button[aria-pressed=true]{background:var(--c-on);color:var(--c-on-ink)}
 #ask-pop a+a{border-top:1px solid var(--c-line)}
 #ask-pop a:is(:hover,:active){background:var(--c-hover)}
 #ask-pop svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;opacity:.6}
@@ -12879,7 +12884,7 @@ t.finished.finally(()=>{ cw.style.viewTransitionName=''; root.classList.remove('
 <script id="ask-ui">
 (function(){
 'use strict';
-// ---- AI相談。灰色の箱を除いた全体のテキストを、ClaudeかChatGPTの入力欄へ渡す ----
+// ---- AI相談。箱を選んでいればその箱だけ、選んでいなければ灰色を除いた全体のテキストを、ClaudeかChatGPTの入力欄へ渡す ----
 const touch=matchMedia('(pointer:coarse)');
 const html=t=>{ const d=document.createElement('template'); d.innerHTML=t.trim(); return d.content.firstChild; };
 const svg=d=>`<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
@@ -12887,16 +12892,26 @@ const PLACES={claude:['Claude','https://claude.ai/new'],chatgpt:['ChatGPT','http
 // URLに入れる文字数（変換後）の上限。超えるときは空で開き、貼り付けてもらう
 const urlLimit=()=>touch.matches ? 2000 : 8000;
 const start=html(`<button type="button" id="ask-start" aria-haspopup="true" aria-expanded="false" aria-controls="ask-pop">${svg('<path d="M5.500 4.500h13A2.500 2.500 0 0 1 21 7v7.500a2.500 2.500 0 0 1-2.500 2.500H12l-5 4v-4H5.500A2.500 2.500 0 0 1 3 14.500V7a2.500 2.500 0 0 1 2.500-2.500z"/><path d="M8 9h8M8 12.700h5"/>')}AI相談</button>`);
-const pop=html(`<div id="ask-pop" role="group" aria-label="AI相談" hidden>${Object.entries(PLACES).map(([k,[name,url]])=>`<a data-ask="${k}" href="${url}" target="_blank" rel="noopener noreferrer">${name}${svg('<path d="M8 5h11v11M19 5 6 18"/>')}</a>`).join('')}</div>`);
+const pop=html(`<div id="ask-pop" role="group" aria-label="AI相談" hidden><div class="ask-range" role="group" aria-label="送る範囲"><button type="button" data-range="some"></button><button type="button" data-range="all">全体</button></div>${Object.entries(PLACES).map(([k,[name,url]])=>`<a data-ask="${k}" href="${url}" target="_blank" rel="noopener noreferrer">${name}${svg('<path d="M8 5h11v11M19 5 6 18"/>')}</a>`).join('')}</div>`);
 document.getElementById('corner-tools').append(start);
 document.body.append(pop);
-const mapText=()=>selectionText(new Set(nodes.filter(n=>n.tone!=='hai').map(n=>n.id)));
+let whole=false, opener=start;
+const chosen=()=>[...selectedNodeIds].filter(nb);
+const mapText=()=>selectionText(new Set(chosen().length && !whole ? chosen() : nodes.filter(n=>n.tone!=='hai').map(n=>n.id)));
+function drawRange(){
+const count=chosen().length, row=pop.querySelector('.ask-range');
+row.hidden=!count;
+row.querySelector('[data-range=some]').textContent=`選んだ箱 ${count}`;
+row.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String((b.dataset.range==='all')===whole)));
+}
 function close(){ pop.hidden=true; start.setAttribute('aria-expanded','false'); }
-function open(){
+function open(from=start){
+whole=false; opener=from;
 if(!mapText()){ showToast('送る箱がありません','warn'); return; }
+drawRange();
 pop.hidden=false;
-start.setAttribute('aria-expanded','true');
-const b=start.getBoundingClientRect();
+if(from===start) start.setAttribute('aria-expanded','true');
+const b=from.getBoundingClientRect();
 pop.style.left=Math.max(8,Math.min(b.left,innerWidth-pop.offsetWidth-8))+'px';
 pop.style.top=Math.max(8,b.top-pop.offsetHeight-8)+'px';
 }
@@ -12911,29 +12926,33 @@ el.addEventListener('touchstart',e=>e.stopPropagation(),{passive:true});
 });
 start.addEventListener('click',()=>{ if(pop.hidden) open(); else close(); });
 pop.addEventListener('click',e=>{
+const range=e.target.closest('[data-range]');
+if(range){ whole=range.dataset.range==='all'; drawRange(); return; }
 const a=e.target.closest('a');
 if(!a) return;
 const text=mapText(), [name,base]=PLACES[a.dataset.ask];
 a.href=askUrl(base,text);
 const filled=a.href.includes('?q=');
-// 開く前に全文をコピーしておく。入力欄に入らなかったときも貼り付ければ済む
+// 開く前に送る文字をコピーしておく。入力欄に入らなかったときも貼り付ければ済む
 let job;
 try{ job=navigator.clipboard.writeText(text); }catch(err){ job=Promise.reject(err); }
-job.then(()=>showToast(filled ? '全文をコピーして開きました' : `長いので、${name}に貼り付けてください（コピー済み）`))
+job.then(()=>showToast(filled ? 'コピーして開きました' : `長いので、${name}に貼り付けてください（コピー済み）`))
 .catch(()=>{ if(filled) showToast('コピーはできませんでした','warn'); else window.showTextSheet(text); });
 close();
 });
-document.addEventListener('pointerdown',e=>{ if(!pop.hidden && !pop.contains(e.target) && !start.contains(e.target)) close(); },true);
-window.addEventListener('keydown',e=>{ if(e.key==='Escape' && !pop.hidden){ e.stopImmediatePropagation(); close(); start.focus({preventScroll:true}); } },true);
+document.addEventListener('pointerdown',e=>{ if(!pop.hidden && !pop.contains(e.target) && !start.contains(e.target) && !opener.contains(e.target)) close(); },true);
+window.addEventListener('keydown',e=>{ if(e.key==='Escape' && !pop.hidden){ e.stopImmediatePropagation(); close(); opener.focus({preventScroll:true}); } },true);
 window.addEventListener('resize',close);
 // スマホでは「表・囲む・整列」と一緒に出し入れする。PCではいつも出す
 const before=window.syncTableStart;
-window.syncTableStart=busy=>{ before?.(busy); start.hidden=touch.matches ? busy : !!window.picking; if(start.hidden) close(); };
+window.syncTableStart=busy=>{ before?.(busy); start.hidden=touch.matches ? busy : !!window.picking; if(start.hidden && opener===start) close(); };
+// 囲んで選んでいる間は、下の並びの「AI相談」から開く
+window.askFrom=button=>{ if(pop.hidden) open(button); else close(); };
 })();
 </script>
 <style id="clock-style">
-:root{--ct:#3d4a8a;--ct-end:#b3341f;--lcd:#e9ebe1}
-:root[data-theme=dark]{--ct:#93a4f5;--ct-end:#ff8f78;--lcd:#1d2530}
+#clock{--face:#333f80;--hand:#ffcf3f;--on-hand:#23284f;--lcd:#e6ebdc;--lcd-ink:#1d2233}
+#clock.end{--face:#b3341f;--hand:#fff;--on-hand:#9a2a18}
 #corner-tools>#clock-start{--key:#3d4a8a;order:5;display:flex;align-items:center;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;font-variant-numeric:tabular-nums}
 #corner-tools>#clock-start[hidden]{display:none}
 #corner-tools>#clock-start.end{--key:#b3341f}
@@ -12941,22 +12960,21 @@ window.syncTableStart=busy=>{ before?.(busy); start.hidden=touch.matches ? busy 
 @media not all and (pointer:coarse){
 #corner-tools>#clock-start{flex-direction:row;gap:6px;width:auto;height:40px;padding:0 12px 0 9px;border:1px solid var(--c-line);border-radius:6px;background:var(--c-card);color:var(--c-ink);font:500 13px/1 var(--font-ui-ja);font-variant-numeric:tabular-nums;box-shadow:0 2px 8px rgba(60,45,15,.12)}
 #corner-tools>#clock-start:is(:hover,:active,[aria-expanded=true]){background:var(--c-hover)}
-#corner-tools>#clock-start.end{border-color:var(--ct-end);color:var(--ct-end)}
+#corner-tools>#clock-start.end{border-color:var(--c-danger);color:var(--c-danger)}
 #corner-tools>#clock-start svg{width:20px;height:20px;stroke-width:1.8}
 }
 #clock{position:absolute;z-index:69;left:0;top:0;width:172px;height:190px;pointer-events:none;color:var(--c-ink);font-family:var(--font-ui-ja);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 #clock[hidden]{display:none}
-#clock.end{--ct:var(--ct-end)}
 #clock.go{transition:transform .28s cubic-bezier(.2,.9,.3,1)}
 #clock>*{position:absolute;pointer-events:auto;touch-action:none}
 #clock>:not(.face){z-index:3}
 #clock .face{left:8px;top:32px;width:156px;height:156px;border-radius:50%;cursor:grab}
-#clock .face svg{display:block;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 2px 4px rgba(60,45,15,.2))}
-#clock .left{left:50%;top:68px;transform:translateX(-50%);min-width:58px;box-sizing:border-box;padding:0 6px;border:1px solid var(--c-line);border-radius:4px;background:var(--c-card);font-size:15px;font-weight:700;line-height:20px;font-variant-numeric:tabular-nums;text-align:center;pointer-events:none}
-#clock .left.rest{color:var(--c-sub)}
-#clock.end .left{border-color:var(--ct);background:var(--ct);color:var(--c-card)}
-#clock .lcd{left:50%;top:122px;transform:translateX(-50%);display:grid;place-items:center;width:88px;height:40px;box-sizing:border-box;border:1px solid var(--c-sub);border-radius:6px;background:var(--lcd);color:var(--c-sub);cursor:pointer}
-#clock .lcd.on{color:var(--c-ink)}
+#clock .face svg{display:block;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 3px 6px rgba(30,25,50,.35))}
+#clock .left{left:50%;top:68px;transform:translateX(-50%);min-width:58px;box-sizing:border-box;padding:0 6px;border-radius:4px;background:#fff;color:#1d2233;font-size:15px;font-weight:700;line-height:22px;font-variant-numeric:tabular-nums;text-align:center;pointer-events:none}
+#clock .left.rest{color:#6a6f86}
+#clock.end .left{color:#9a2a18}
+#clock .lcd{left:50%;top:122px;transform:translateX(-50%);display:grid;place-items:center;width:88px;height:40px;box-sizing:border-box;border-radius:5px;background:var(--lcd);color:var(--lcd-ink);cursor:pointer}
+#clock .lcd:not(.on) svg{opacity:.6}
 #clock .lcd svg{display:block;width:64px;height:24px;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;overflow:visible}
 #clock .lcd .off{stroke-opacity:.09}
 #clock button{top:0;display:grid;place-items:center;box-sizing:border-box;width:48px;height:48px;padding:0;border:1px solid var(--c-line);border-radius:50%;background:var(--c-card);color:var(--c-ink);font:700 14px/1 var(--font-ui-ja);box-shadow:0 2px 6px rgba(60,45,15,.22);cursor:pointer}
@@ -12966,10 +12984,22 @@ window.syncTableStart=busy=>{ before?.(busy); start.hidden=touch.matches ? busy 
 :is(#clock button,#clock-pop) .f{fill:currentColor}
 #clock .run{left:0}
 #clock .zero{left:0;top:auto;bottom:-6px}
-#clock .five{right:0;border-color:var(--ct);background:var(--ct);color:var(--c-card)}
-#clock .five:active{background:var(--ct);filter:brightness(.88)}
-#clock .fly{left:50%;top:22px;z-index:4;color:var(--ct);font-size:16px;font-weight:700;pointer-events:none;animation:clock-fly .7s ease-out forwards}
+#clock .five{right:0;border-color:transparent;background:var(--hand);color:var(--on-hand)}
+#clock .five:active{background:var(--hand);filter:brightness(.88)}
+#clock .fly{left:50%;top:22px;z-index:4;padding:0 6px;border-radius:4px;background:var(--hand);color:var(--on-hand);font-size:14px;line-height:22px;font-weight:700;white-space:nowrap;pointer-events:none;animation:clock-fly .7s ease-out forwards}
 @keyframes clock-fly{from{transform:translate(-50%,0)}to{transform:translate(-50%,-26px);opacity:0}}
+/* スマホでは小さく。押せる範囲は見た目より広く取る */
+@media (pointer:coarse){
+#clock{width:124px;height:128px}
+#clock .face{left:12px;top:28px;width:100px;height:100px}
+#clock .left{top:45px;min-width:44px;padding:0 4px;font-size:13px;line-height:18px}
+#clock .lcd{top:86px;width:62px;height:25px;border-radius:4px}
+#clock .lcd svg{width:46px;height:16px}
+#clock button{width:40px;height:40px;font-size:13px}
+#clock button::after{content:'';position:absolute;inset:-5px;border-radius:50%}
+#clock button svg{width:19px;height:19px}
+#clock .zero{left:-8px;bottom:-10px;width:36px;height:36px}
+}
 /* 書いている間は、後ろの箱を見えるようにして押せなくする */
 body.writing-by-touch #clock{opacity:.25}
 body.writing-by-touch #clock>*{pointer-events:none}
@@ -12999,7 +13029,9 @@ const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 // 動いている間は「終わる時刻」と「始めた時刻」だけを持つ。だから画面を閉じていても進む
 //  end: 終わる時刻（止まっていれば0）  left: 止めたときの残り  total: 決めた長さ  told: 終わりを知らせたか
 //  from: 始めた時刻（止まっていれば0）  ms: それまでにたまった経過  fx,fy: 画面の中の位置（0〜1）
-const EMPTY={open:false,end:0,left:0,total:0,told:true,from:0,ms:0,fx:1,fy:.04};
+// 出しているかどうかは覚えない。開いたときはいつもしまっておき、左下のボタンを押したときだけ出す
+let open=false;
+const EMPTY={end:0,left:0,total:0,told:true,from:0,ms:0,fx:1,fy:.04};
 let c={...EMPTY};
 function load(){
 try{
@@ -13037,7 +13069,7 @@ x+=13;
 return `<svg viewBox="0 0 ${x-3} 18" aria-hidden="true"><g transform="skewX(-5) translate(1)">${out}</g></svg>`;
 }
 
-const el=html(`<div id="clock" role="group" aria-label="時間" hidden><div class="face" role="button" tabindex="0" data-do="set" aria-label="残り時間を変える"><svg viewBox="0 0 100 100" aria-hidden="true"><defs><pattern id="clock-hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="var(--ct)" fill-opacity=".22"/><path d="M1.200 0V5" stroke="var(--ct)" stroke-width="1.900" stroke-opacity=".85"/></pattern></defs><circle cx="50" cy="50" r="48" fill="var(--c-card)" stroke="var(--c-line)"/><path class="all" fill="var(--ct)" fill-opacity=".1"/><path class="now" fill="url(#clock-hatch)" stroke="var(--ct)" stroke-width="1.600" stroke-linejoin="round"/><path d="${ticks}" stroke="var(--c-sub)" stroke-width="1.500" stroke-linecap="round"/><circle cx="50" cy="50" r="3" fill="var(--c-ink)"/></svg></div><b class="left"></b><div class="lcd" role="button" tabindex="0" data-do="run"></div><button type="button" class="run" data-do="run"></button><button type="button" class="five" data-do="five" aria-label="残りを5分ふやす">＋5</button><button type="button" class="zero" data-do="zero" aria-label="経過を0に戻す">${ico(ICON.again)}</button></div>`);
+const el=html(`<div id="clock" role="group" aria-label="時間" hidden><div class="face" role="button" tabindex="0" data-do="set" aria-label="残り時間を変える"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="49" fill="var(--face)" stroke="#fff" stroke-opacity=".5" stroke-width="1"/><path class="all" fill="#fff" fill-opacity=".2"/><path class="now" fill="var(--hand)"/><path d="${ticks}" stroke="#fff" stroke-opacity=".85" stroke-width="1.800" stroke-linecap="round"/><circle cx="50" cy="50" r="3.500" fill="#fff"/></svg></div><b class="left"></b><div class="lcd" role="button" tabindex="0" data-do="run"></div><button type="button" class="run" data-do="run"></button><button type="button" class="five" data-do="five" aria-label="残りを5分ふやす">＋5</button><button type="button" class="zero" data-do="zero" aria-label="経過を0に戻す">${ico(ICON.again)}</button></div>`);
 const pop=html(`<div id="clock-pop" role="group" aria-label="残り時間" hidden><div>${[-5,-1,1,5].map(m=>`<button type="button" data-add="${m}" aria-label="${Math.abs(m)}分${m>0?'ふやす':'へらす'}">${m>0?'＋':'−'}${Math.abs(m)}</button>`).join('')}</div><div class="act"><button type="button" data-do="hold"></button><button type="button" data-do="again">${ico(ICON.again)}最初から</button><button type="button" data-do="clear">${ico(ICON.zero)}0にする</button></div></div>`);
 const start=html(`<button type="button" id="clock-start" aria-expanded="false" aria-controls="clock">${ico('<circle cx="12" cy="13" r="8"/><path d="M12 13V8.500M9.500 2.500h5M12 2.500V5"/><path class="fill" d="M12 13V7a6 6 0 0 1 6 6z"/>')}<span>時間</span></button>`);
 const $=s=>el.querySelector(s);
@@ -13054,7 +13086,7 @@ if(el.hidden) return;
 const [w,h]=room();
 y=6+clamp(c.fy,0,1)*Math.max(0,h);
 tuck=c.fx<0 ? -1 : c.fx>1 ? 1 : 0;
-x=tuck<0 ? 60-el.offsetWidth : tuck>0 ? cw.clientWidth-60 : 6+c.fx*Math.max(0,w);
+x=tuck<0 ? -el.offsetWidth*.62 : tuck>0 ? cw.clientWidth-el.offsetWidth*.38 : 6+c.fx*Math.max(0,w);
 move();
 }
 function drop(){
@@ -13139,7 +13171,7 @@ act(b.dataset.do);
 });
 document.addEventListener('pointerdown',e=>{ if(!pop.hidden && !pop.contains(e.target) && !el.contains(e.target)) closePop(); },true);
 window.addEventListener('keydown',e=>{ if(e.key==='Escape' && !pop.hidden){ e.stopImmediatePropagation(); closePop(); } },true);
-start.addEventListener('click',()=>{ c.open=!c.open; if(c.open && (c.fx<0 || c.fx>1)) c.fx=c.fx<0 ? 0 : 1; closePop(); save(); el.classList.remove('go'); paint(); place(); schedule(); });
+start.addEventListener('click',()=>{ open=!open; if(open && (c.fx<0 || c.fx>1)) c.fx=c.fx<0 ? 0 : 1; closePop(); save(); el.classList.remove('go'); paint(); place(); schedule(); });
 
 // ---- 描く ----
 let shown=0, easing=0, ready=false;
@@ -13154,13 +13186,13 @@ easing=Math.abs(left()-shown)>=400 ? requestAnimationFrame(ease) : 0;
 function paint(){
 const end=ended();
 if(end && !c.told && ready){ c.told=true; c.end=0; c.left=0; save(); showToast('時間です'); navigator.vibrate?.(200); }
-el.hidden=!c.open;
-start.setAttribute('aria-expanded',c.open);
-start.classList.toggle('end',end && !c.open);
+el.hidden=!open;
+start.setAttribute('aria-expanded',open);
+start.classList.toggle('end',end && !open);
 // しまっている間は、残りをボタンに出す
-const label=!c.open && end ? '終わり' : !c.open && c.end ? leftText() : '時間';
+const label=!open && end ? '終わり' : !open && c.end ? leftText() : '時間';
 put(start,'t',label,t=>{ start.querySelector('span').textContent=t; start.setAttribute('aria-label',t==='時間' ? t : '時間 '+t); });
-if(!c.open) return;
+if(!open) return;
 el.classList.toggle('end',end);
 $('.all').setAttribute('d',pie(c.total));
 if(!easing) ease();
