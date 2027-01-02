@@ -10521,11 +10521,12 @@ window.drawMapLog=draw;
 #write-sheet{position:fixed;z-index:89;left:8px;right:8px;top:0;box-sizing:content-box;overflow:hidden;background:var(--write-glass);border:1px solid var(--c-line);border-radius:8px;box-shadow:0 2px 8px rgba(60,45,15,.1)}
 /* 16pxより小さい入力欄はiPhoneが画面を拡大するので、16pxのまま縮めて見せる */
 #write-rows{width:calc(100% / .8125);transform:scale(.8125);transform-origin:0 0}
-#write-sheet textarea{display:block;width:100%;box-sizing:border-box;margin:0;padding:8px 14px;border:0;border-radius:0;background:none;color:var(--c-ink);resize:none;outline:none;font:700 16px/24px var(--font-ui-ja);overscroll-behavior:contain}
+#write-sheet textarea{display:block;width:100%;box-sizing:border-box;margin:0;padding:var(--write-pad,15px) 14px;border:0;border-radius:0;background:none;color:var(--c-ink);resize:none;outline:none;font:700 16px/24px var(--font-ui-ja);overscroll-behavior:contain}
 #write-sheet textarea[hidden]{display:none}
 #write-sub{border-top:1px solid var(--c-line) !important;font-weight:400 !important}
 #write-sheet textarea.on{box-shadow:inset 4px 0 var(--c-focus)}
-#write-sheet textarea:not(.on){overflow:hidden;clip-path:inset(0 0 7px)}
+/* 2行目がのぞかないように下の余白を隠す。clip-pathだと隠したところが押せなくなるのでmaskにする */
+#write-sheet textarea:not(.on){overflow:hidden;-webkit-mask:linear-gradient(#000 0 0) 0 0/100% calc(100% - var(--write-pad,15px) + 1px) no-repeat;mask:linear-gradient(#000 0 0) 0 0/100% calc(100% - var(--write-pad,15px) + 1px) no-repeat}
 #write-sheet textarea::placeholder{color:var(--c-sub);opacity:.75}
 /* 箱を選んだときのメニューと同じ、絵と短い名前の組で見せる */
 #write-bar>div{display:flex;flex:1;min-width:0}
@@ -10644,13 +10645,17 @@ if(document.activeElement!==t) t.focus({preventScroll:true});
 if(!document.execCommand('insertText',false,'\n')){ t.setRangeText('\n',t.selectionStart,t.selectionEnd,'end'); t.dispatchEvent(new Event('input')); }
 }finally{ breaking=false; }
 }
+// 1段は指で押し分けられる高さ（見た目で約44px）にする。横向きは縦が狭いので低いまま
+const wide=matchMedia('(pointer:coarse) and (orientation:landscape) and (max-height:480px)');
+const pad=()=>wide.matches && screen.height<screen.width ? 8 : 15;
 // 書いている段だけ広げ、もう片方は1行に畳んで、マップの見える範囲を残す
 const fit=t=>{
-const on=t===current();
+const on=t===current(), p=pad(), row=24+p*2;
+sheet.style.setProperty('--write-pad',p+'px');
 t.classList.toggle('on',on);
 if(!on) t.scrollTop=0;
 t.style.height='0';
-t.style.height=(on ? Math.min(t===subBox ? 112 : 88,Math.max(40,t.scrollHeight)) : 40)+'px';
+t.style.height=(on ? Math.min(row+(t===subBox ? 72 : 48),Math.max(row,t.scrollHeight)) : row)+'px';
 if(on && t.selectionEnd===t.value.length) t.scrollTop=t.scrollHeight;
 };
 function placeSheet(){
