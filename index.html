@@ -6792,7 +6792,7 @@ const d=document.createElement('dialog');
 d.id='resume-dialog';
 d.setAttribute('aria-labelledby','resume-title');
 const recent=window.recentMaps?.()||[];
-d.innerHTML=`<h2 id="resume-title">前回の続き</h2><button type="button" class="resume-last" value="resume" autofocus><strong></strong><span></span><b>再開する</b></button>${recent.length?'<h3>最近のマップ</h3><ul></ul>':''}<div><button type="button" value="temp">一時用で開く</button><button type="button" value="new">新規で開く</button></div>`;
+d.innerHTML=`<h2 id="resume-title">前回の続き</h2><button type="button" class="resume-last" value="resume" autofocus><strong></strong><span></span><b>再開する</b></button>${recent.length?'<h3>最近のマップ</h3><ul></ul>':''}<div><button type="button" value="list">一覧</button><button type="button" value="temp">一時用で開く</button><button type="button" value="new">新規で開く</button></div>`;
 const last=d.querySelector('.resume-last');
 const thumb=mapThumb();
 if(thumb) last.prepend(thumb);
@@ -6821,6 +6821,7 @@ finished=true;
 d.remove();
 const v=d.returnValue;
 if(v==='new' || v==='temp') startNewMap({temp:v==='temp'});
+else if(v==='list') window.MmmSaveRestoreLibrary.open();
 else{ if(v && v!=='resume') window.MmmSaveRestoreLibrary.openMap(v); focusCanvasForShortcuts(); }
 }
 document.body.appendChild(d);
@@ -9775,6 +9776,8 @@ html[data-theme="dark"] :is(#resume-dialog,#save-as-dialog,#same-name-dialog,#ne
 #resume-dialog li button:hover{background:#f3ecdb}
 #resume-dialog li button:focus-visible{outline-offset:-2px}
 #resume-dialog h2+.resume-last~div{margin-top:16px}
+#resume-dialog button[value=list]{margin-right:auto}
+@media (max-width:440px){#resume-dialog>div button{flex:1 1 auto;margin:0;padding:0 4px;white-space:nowrap}}
 #new-map-dialog button.new-kind{display:block;width:100%;min-height:56px;margin:0 0 8px;padding:8px 16px;border-color:#cdbf9f;text-align:left}
 #new-map-dialog .new-kind :is(strong,span){display:block;line-height:24px}
 #new-map-dialog .new-kind strong{font-size:16px;font-weight:700}
