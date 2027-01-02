@@ -13101,7 +13101,7 @@ body.writing-by-touch #clock.end{opacity:1}
 (function(){
 'use strict';
 // ---- 時間。丸い文字盤が残り（カウントダウン）、中の窓が経過（ストップウォッチ）。どのマップでも同じものを1つだけ出す ----
-const KEY='mindmap_clock_v1', MIN=60000, MAX=180*MIN, REST=30*MIN;
+const KEY='mindmap_clock_v1', MIN=60000, MAX=180*MIN, REST=15*MIN;
 const touch=matchMedia('(pointer:coarse)');
 const html=t=>{ const d=document.createElement('template'); d.innerHTML=t.trim(); return d.content.firstChild; };
 const ico=d=>`<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
@@ -13111,7 +13111,7 @@ const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 // 動いている間は「終わる時刻」と「始めた時刻」だけを持つ。だから画面を閉じていても進む
 //  end: 終わる時刻（止まっていれば0）  left: 止めたときの残り  total: 決めた長さ  told: 終わりを知らせたか
 //  leftAt,spentAt: 残り・経過をそれぞれ最初に始めた時刻。止めて動かし直しても変えず、0にしたら消す（まだなら0）
-//  usedAt: 最後に使った時刻（押したとき、または残りが終わったとき）
+//  usedAt: 最後に使った時刻（押したとき、名前を書いたとき、または残りが終わったとき）
 //  endedAt: 残りが終わった時刻。ここから過ぎた時間を数える（終わっていなければ0）
 //  name: 何の残り時間か（書かなくてもよい）
 //  from: 始めた時刻（止まっていれば0）  ms: それまでにたまった経過  fx,fy: 画面の中の位置（0〜1）
@@ -13200,7 +13200,7 @@ place();
 function add(min){
 const was=left(), over=ended();
 if(over && min<0) return;
-// 終わったあとに足したら続きとみなし、分母に足す。30分以上使っていなければ、新しく計り直す
+// 終わったあとに足したら続きとみなし、分母に足す。15分以上使っていなければ、新しく計り直す
 if(over && Date.now()-Math.max(c.usedAt,c.end)>=REST) c.total=c.leftAt=0;
 const fresh=was<=0, now=clamp(was+min*MIN,0,MAX);
 c.total=Math.max(now,c.total+now-was);
@@ -13263,8 +13263,8 @@ addEventListener('pointermove',go,true); addEventListener('pointerup',end,true);
 // キーボードで押したとき
 el.addEventListener('click',e=>e.stopPropagation());
 // 書いた文字はその場で残す。改行で書き終わる（変換を決める改行では終わらない）
-field.addEventListener('input',()=>{ c.name=field.value.slice(0,40); save(); paint(); });
-field.addEventListener('blur',()=>{ c.name=c.name.trim(); save(); paint(); place(); });
+field.addEventListener('input',()=>{ c.name=field.value.slice(0,40); c.usedAt=Date.now(); save(); paint(); });
+field.addEventListener('blur',()=>{ c.name=c.name.trim(); save(); paint(); place(); schedule(); });
 ['keydown','keyup','paste','copy','cut'].forEach(k=>field.addEventListener(k,e=>{
 e.stopPropagation();
 if(k==='keydown' && e.key==='Enter' && !e.isComposing && e.keyCode!==229){ e.preventDefault(); field.blur(); }
@@ -13295,7 +13295,23 @@ shown=Math.abs(gap)<400 || matchMedia('(prefers-reduced-motion:reduce)').matches
 drawNow();
 easing=Math.abs(dial()-shown)>=400 ? requestAnimationFrame(ease) : 0;
 }
+// 最後に使ってから15分たったら、残りと名前を空にする。動いている間、途中で止めている間、名前を書いている間は消さない
+const restAt=()=>Math.max(c.usedAt,c.end,c.endedAt)+REST;
+const canRest=()=>left()<=0 && !!(c.total || c.name) && !naming();
+function rest(){
+const due=()=>canRest() && Date.now()>=restAt();
+if(!due()) return;
+// 別のタブで使っていたら、そちらに合わせる
+load();
+if(!due()) return;
+// 閉じている間に終わっていたら、知らせてから空にする
+if(c.total && !c.told){ if(!ready) return; showToast(c.name ? `「${c.name}」の時間です` : '時間です'); }
+DO.clear();
+c.endedAt=0; c.name='';
+save(); schedule();
+}
 function paint(){
+rest();
 const end=ended();
 if(end && !c.told && ready){ c.told=true; c.endedAt=c.end||Date.now(); c.usedAt=Math.max(c.usedAt,c.end); c.end=0; c.left=0;
 // しまってあっても、画面のはしに寄せてあっても、終わったら見えるところへ出す
@@ -13338,8 +13354,11 @@ pop.querySelector('[data-v=total]').textContent=totalText();
 pop.querySelector('[data-do=zero]').disabled=!c.from && !c.ms;
 }
 // 何も動いていないときは、時計を回さない。終わったあとは、出している間だけ過ぎた時間を数える
-let timer=0;
+let timer=0, restTimer=0;
 function schedule(){
+// 名前だけが残っているときも、15分たったら空にする
+clearTimeout(restTimer);
+if(open && canRest()) restTimer=setTimeout(()=>{ paint(); place(); schedule(); },Math.max(1000,restAt()-Date.now()+50));
 const need=!!(c.end || c.from || (open && ended()));
 if(need && !timer) timer=setInterval(paint,250);
 if(!need && timer){ clearInterval(timer); timer=0; }
