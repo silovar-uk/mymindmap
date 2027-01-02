@@ -13088,6 +13088,9 @@ body.writing-by-touch #clock.end{opacity:1}
 #clock-pop input:focus{outline:2px solid var(--c-focus);outline-offset:-1px}
 #clock-pop .shut{position:absolute;right:0;top:0;display:grid;place-items:center;width:44px;height:40px;border-color:transparent}
 #clock-pop .act button{display:flex;align-items:center;justify-content:center;gap:4px;height:44px;font-size:12px;white-space:nowrap}
+#clock-pop .act[hidden]{display:none}
+#clock-pop .ask{margin-top:6px;align-items:center}
+#clock-pop .ask b{flex:none;width:112px;font:700 12px/18px var(--font-ui-ja)}
 #clock-pop .act button.main{border-color:var(--c-on);background:var(--c-on);color:var(--c-on-ink)}
 :is(#clock,#clock-pop button):focus-visible,#clock-start:focus-visible{outline:2px solid var(--c-focus);outline-offset:2px}
 /* 箱を選んでいる間も5つを1列に収める。狭い画面では幅を縮める */
@@ -13167,7 +13170,7 @@ return `<svg viewBox="0 0 ${x-3} 18" aria-hidden="true"><g transform="skewX(-5) 
 
 const el=html(`<div id="clock" role="button" tabindex="0" aria-haspopup="true" aria-controls="clock-pop" aria-label="時間のメニュー" hidden><div class="face"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="49" fill="var(--face)" stroke="#fff" stroke-opacity=".5" stroke-width="1"/><path class="all" fill="#fff" fill-opacity=".2"/><path class="now" fill="var(--hand)"/><path class="top" d="M50 50V10"/><path d="${ticks}" stroke="#fff" stroke-opacity=".85" stroke-width="1.800" stroke-linecap="round"/><circle class="hub" cx="50" cy="50" r="3.500" fill="#fff"/></svg></div><b class="left"><span></span><i></i></b><div class="lcd"></div><span class="name" hidden></span></div>`);
 const key=(name,icon,label,cls='')=>`<button type="button" data-do="${name}" class="${cls}">${icon ? ico(ICON[icon]) : ''}${label}</button>`;
-const pop=html(`<div id="clock-pop" role="group" aria-label="時間" hidden><button type="button" class="shut" data-do="shut" aria-label="閉じる">${ico(ICON.close)}</button><section aria-label="残り"><h3><b data-v="head">残り</b><span><b data-v="left"></b><i data-v="total"></i></span><small data-v="leftAt"></small></h3><input type="text" maxlength="40" enterkeyhint="done" autocomplete="off" spellcheck="false" placeholder="何の時間（任意）" aria-label="何の残り時間か"><div>${[-5,-1,1,5].map(m=>`<button type="button" data-add="${m}" aria-label="${Math.abs(m)}分${m>0?'ふやす':'へらす'}">${m>0?'+':'−'}${Math.abs(m)}m</button>`).join('')}</div><div class="act">${key('hold','','','main')}${key('again','again','最初から')}${key('clear','','0にする')}</div></section><section aria-label="経過"><h3>経過<span data-v="spent"></span><small data-v="spentAt"></small></h3><div class="act">${key('run','','','main')}${key('zero','','0にする')}</div></section></div>`);
+const pop=html(`<div id="clock-pop" role="group" aria-label="時間" hidden><button type="button" class="shut" data-do="shut" aria-label="閉じる">${ico(ICON.close)}</button><section aria-label="残り"><h3><b data-v="head">残り</b><span><b data-v="left"></b><i data-v="total"></i></span><small data-v="leftAt"></small></h3><input type="text" maxlength="40" enterkeyhint="done" autocomplete="off" spellcheck="false" placeholder="何の時間（任意）" aria-label="何の残り時間か"><div>${[-5,-1,1,5].map(m=>`<button type="button" data-add="${m}" aria-label="${Math.abs(m)}分${m>0?'ふやす':'へらす'}">${m>0?'+':'−'}${Math.abs(m)}m</button>`).join('')}</div><div class="act">${key('hold','','','main')}${key('again','again','最初から')}${key('clear','','0にする')}</div><div class="act ask" role="group" aria-label="表題もリセットしますか？" hidden><b>表題も<br>リセットしますか？</b>${key('wipe','','リセット','main')}${key('keep','','残す')}</div></section><section aria-label="経過"><h3>経過<span data-v="spent"></span><small data-v="spentAt"></small></h3><div class="act">${key('run','','','main')}${key('zero','','0にする')}</div></section></div>`);
 const start=html(`<button type="button" id="clock-start" aria-expanded="false" aria-controls="clock">${ico('<circle cx="12" cy="13" r="8"/><path d="M12 13V8.500M9.500 2.500h5M12 2.500V5"/><path class="fill" d="M12 13V7a6 6 0 0 1 6 6z"/>')}<span>時間</span></button>`);
 const $=s=>el.querySelector(s);
 const field=pop.querySelector('input'), tag=$('.name');
@@ -13220,16 +13223,28 @@ zero:()=>{ c.ms=c.from=c.spentAt=0; },
 hold:()=>{ if(c.end && !ended()){ c.left=left(); c.end=0; } else{ if(ended()) c.total=Math.min(c.total,MAX); const n=left()||c.total; if(n){ if(ended() || !c.leftAt) c.leftAt=Date.now(); c.left=n; c.end=Date.now()+n; c.told=false; } } },
 again:()=>{ const on=!!c.end; c.total=Math.min(c.total,MAX); c.left=c.total; c.end=on && c.total ? Date.now()+c.total : 0; c.told=!c.total; c.leftAt=c.end ? Date.now() : 0; },
 shut:()=>closePop(),
-clear:()=>{ c.end=c.left=c.total=c.leftAt=0; c.told=true; }
+clear:()=>{ c.end=c.left=c.total=c.leftAt=0; c.told=true; },
+wipe:()=>{ if(naming()) field.blur(); c.name=''; }
 };
-function act(name){ DO[name]?.(); c.endedAt=ended() ? c.endedAt||Date.now() : 0; if(name!=='shut') c.usedAt=Date.now(); save(); paint(); schedule(); }
+// 0にしたとき、表題が書いてあれば、それもリセットするか同じ場所で聞く。答えずに閉じたら残す
+const acts=pop.querySelector('.act'), ask=pop.querySelector('.ask');
+function setAsk(on){
+const back=pop.contains(document.activeElement) && !naming();
+acts.hidden=on; ask.hidden=!on;
+if(back && on) ask.querySelector('button').focus();
+else if(back && ask.contains(document.activeElement)) pop.querySelector('[data-add="5"]').focus();
+}
+function act(name){ DO[name]?.();
+if(name==='clear') setAsk(!!c.name.trim());
+else if(name!=='run' && name!=='zero') setAsk(false);
+ c.endedAt=ended() ? c.endedAt||Date.now() : 0; if(name!=='shut') c.usedAt=Date.now(); save(); paint(); if(name==='wipe') place(); schedule(); }
 function openPop(){
 pop.hidden=false;
 const r=el.getBoundingClientRect(), foot=tag.hidden ? r.bottom : tag.getBoundingClientRect().bottom, w=pop.offsetWidth, h=pop.offsetHeight;
 pop.style.left=clamp(r.left+r.width/2-w/2,8,innerWidth-w-8)+'px';
 pop.style.top=clamp(foot+10+h>innerHeight-8 ? r.top-h-10 : foot+10,8,innerHeight-h-8)+'px';
 }
-function closePop(){ if(naming()) field.blur(); pop.hidden=true; }
+function closePop(){ if(naming()) field.blur(); setAsk(false); pop.hidden=true; }
 function togglePop(){ if(pop.hidden) openPop(); else closePop(); }
 
 // 時計を押したらメニューを出すだけ。動かす・止めるはメニューの中でだけ行う。つかめば場所を動かせる
@@ -13263,7 +13278,7 @@ addEventListener('pointermove',go,true); addEventListener('pointerup',end,true);
 // キーボードで押したとき
 el.addEventListener('click',e=>e.stopPropagation());
 // 書いた文字はその場で残す。改行で書き終わる（変換を決める改行では終わらない）
-field.addEventListener('input',()=>{ c.name=field.value.slice(0,40); c.usedAt=Date.now(); save(); paint(); });
+field.addEventListener('input',()=>{ c.name=field.value.slice(0,40); c.usedAt=Date.now(); setAsk(false); save(); paint(); });
 field.addEventListener('blur',()=>{ c.name=c.name.trim(); save(); paint(); place(); schedule(); });
 ['keydown','keyup','paste','copy','cut'].forEach(k=>field.addEventListener(k,e=>{
 e.stopPropagation();
@@ -13307,6 +13322,7 @@ if(!due()) return;
 // 閉じている間に終わっていたら、知らせてから空にする
 if(c.total && !c.told){ if(!ready) return; showToast(c.name ? `「${c.name}」の時間です` : '時間です'); }
 DO.clear();
+setAsk(false);
 c.endedAt=0; c.name='';
 save(); schedule();
 }
